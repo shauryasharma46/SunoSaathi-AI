@@ -19,10 +19,13 @@ export const HTML_LANG: Record<Lang, string> = {
   hinglish: "hi-Latn",
 };
 
+export type ModeName = "captions" | "voice";
+
 export interface Strings {
   languageName: string;
   tagline: string;
   chooseLanguage: string;
+  skipToMain: string;
   statusReady: string;
   statusLimited: string;
   limitedReasonNoRecognition: string;
@@ -44,4 +47,52 @@ export interface Strings {
     search: string;
   };
   footerHonesty: string;
+
+  conversation: {
+    title: string;
+    you: string;
+    saathi: string;
+    empty: string;
+  };
+
+  labels: {
+    working: string;
+    opensApp: string;
+    demoOnly: string;
+  };
+
+  confirm: {
+    callTitle: (name: string) => string;
+    callBody: string;
+    demoNumber: string;
+    yes: string;
+    no: string;
+    keysHint: string;
+  };
+
+  replies: {
+    /** Only after the tel: link has been triggered. */
+    callStarted: (name: string) => string;
+    cancelled: string;
+    whoToCall: string;
+    didYouMean: (name: string) => string;
+    notFound: (heard: string) => string;
+    giveUpContact: string;
+    nothingToConfirm: string;
+    timeNow: (d: Date) => string;
+    dateToday: (d: Date) => string;
+    unknown: string;
+    examples: [string, string, string];
+    understood: (summary: string) => string;
+    nextStep: string;
+    summary: {
+      whatsappMessage: (name: string | null, message: string | null) => string;
+      openWhatsapp: string;
+      youtube: (query: string | null) => string;
+      google: (query: string | null) => string;
+      reminder: (when: string | null, what: string | null) => string;
+      mode: (mode: ModeName) => string;
+    };
+    when: (d: Date, now: Date) => string;
+  };
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useLang } from "../i18n";
 import type { Strings } from "../i18n/types";
 
-type ActionKey = keyof Strings["actions"];
+export type ActionKey = keyof Strings["actions"];
 
 const ICONS: Record<ActionKey, ReactNode> = {
   call: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />,
@@ -35,11 +35,13 @@ const ICONS: Record<ActionKey, ReactNode> = {
 
 const ORDER: ActionKey[] = ["call", "whatsapp", "reminder", "time", "youtube", "search"];
 
-/**
- * Six large quick actions. In Phase 2 they are visibly marked "coming next" and
- * disabled, so nothing pretends to work before its slice is built.
- */
-export function QuickActions() {
+interface Props {
+  enabled: ReadonlySet<ActionKey>;
+  onAction: (key: ActionKey) => void;
+}
+
+/** Six large quick actions. Ones whose slice is not built yet are disabled and say so. */
+export function QuickActions({ enabled, onAction }: Props) {
   const { t } = useLang();
   return (
     <section aria-labelledby="quick-actions-heading" className="flex flex-col gap-3">
@@ -47,34 +49,35 @@ export function QuickActions() {
         {t.quickActions}
       </h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {ORDER.map((key) => (
-          <li key={key}>
-            <button
-              type="button"
-              disabled
-              aria-describedby="quick-actions-note"
-              className="flex min-h-[7rem] w-full flex-col items-start justify-between gap-2 rounded-2xl bg-surface p-4 text-left ring-1 ring-line disabled:cursor-not-allowed"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-8 w-8 text-brand"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+        {ORDER.map((key) => {
+          const on = enabled.has(key);
+          return (
+            <li key={key}>
+              <button
+                type="button"
+                disabled={!on}
+                onClick={() => onAction(key)}
+                className="flex min-h-[7rem] w-full flex-col items-start justify-between gap-2 rounded-2xl bg-surface p-4 text-left ring-1 ring-line enabled:hover:ring-2 enabled:hover:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {ICONS[key]}
-              </svg>
-              <span className="text-lg font-semibold leading-tight">{t.actions[key]}</span>
-            </button>
-          </li>
-        ))}
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-8 w-8 text-brand"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {ICONS[key]}
+                </svg>
+                <span className="text-lg font-semibold leading-tight">{t.actions[key]}</span>
+                {!on && <span className="text-sm text-muted">{t.comingNext}</span>}
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      <p id="quick-actions-note" className="text-sm text-muted">
-        {t.comingNext}
-      </p>
     </section>
   );
 }
