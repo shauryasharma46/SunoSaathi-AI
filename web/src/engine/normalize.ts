@@ -29,9 +29,10 @@ export function squash(s: string): string {
   x = x.replace(/ph/g, "f");
   x = x.replace(/([kgcjtdpbsv])h/g, "$1");
   x = x.replace(/ee/g, "i").replace(/oo/g, "u").replace(/ou/g, "u");
-  x = x.replace(/(.)\1+/g, "$1");
+  // Collapse repeated letters only: digits must survive ("112" stays "112").
+  x = x.replace(/([a-z])\1+/g, "$1");
   x = x.replace(/a[iye]/g, "e").replace(/au/g, "o");
-  x = x.replace(/(.)\1+/g, "$1");
+  x = x.replace(/([a-z])\1+/g, "$1");
   return x;
 }
 

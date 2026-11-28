@@ -5,24 +5,32 @@ import { keyOf, levenshtein } from "./normalize";
  * key pipeline as user input, so "व्हाट्सऐप" and "WhatsApp" meet in key space.
  */
 export type Concept =
-  | "CALL" | "MESSAGE" | "SEND" | "WHATSAPP" | "OPEN" | "YOUTUBE" | "PLAY"
-  | "GOOGLE" | "SEARCH" | "REMIND" | "TIME_WORD" | "DAY_WORD" | "QUESTION"
-  | "NOW" | "TODAY" | "YES" | "NO" | "NEG" | "SPEAK" | "SCREEN" | "ANSWER" | "ONLY";
+  | "CALL" | "MESSAGE" | "SMS" | "SEND" | "WHATSAPP" | "STATUS" | "WEB" | "OPEN" | "YOUTUBE" | "PLAY"
+  | "GOOGLE" | "SEARCH" | "MAPS" | "GO" | "REMIND" | "LIST" | "TIME_WORD" | "DAY_WORD" | "QUESTION" | "WH"
+  | "NOW" | "TODAY" | "YES" | "NO" | "NEG" | "SPEAK" | "SCREEN" | "ANSWER" | "ONLY"
+  | "EMERGENCY" | "BRIGHTNESS" | "DIM" | "UP" | "DOWN" | "HELP" | "CAN" | "INFO" | "NUMBER";
 
 const LEXICON: Record<Concept, string[]> = {
-  CALL: ["call", "kol", "caal", "कॉल", "काल", "phone", "fone", "फ़ोन", "फोन", "dial", "ring"],
-  MESSAGE: ["message", "msg", "massage", "mesej", "messej", "मैसेज", "मेसेज", "मेसेज़", "संदेश", "sandesh", "sms"],
-  SEND: ["bhejo", "bhej", "bhejna", "bhejiye", "bhejdo", "send", "भेजो", "भेज", "भेजना", "भेजिए", "भेजिये", "bolo", "bol do", "batao", "bata", "tell", "बोलो", "बताओ", "बता"],
+  CALL: ["call", "kol", "caal", "कॉल", "काल", "phone", "fone", "फ़ोन", "फोन", "dial", "ring", "milao", "मिलाओ"],
+  MESSAGE: ["message", "msg", "massage", "mesej", "messej", "मैसेज", "मेसेज", "मेसेज़", "संदेश", "sandesh"],
+  SMS: ["sms", "एसएमएस", "textmessage"],
+  SEND: ["bhejo", "bhej", "bhejna", "bhejiye", "bhejdo", "send", "भेजो", "भेज", "भेजना", "भेजिए", "भेजिये", "bolo", "batao", "bata", "tell", "बोलो", "बताओ", "बता"],
   WHATSAPP: ["whatsapp", "watsapp", "whatsap", "watsap", "vatsap", "व्हाट्सऐप", "व्हाट्सएप", "वॉट्सऐप", "वाट्सएप", "व्हाट्सअप", "वॉट्सएप"],
-  OPEN: ["kholo", "khol", "kholiye", "open", "खोलो", "खोल", "खोलिए", "chalu", "चालू", "start", "launch"],
+  STATUS: ["status", "स्टेटस", "stetas"],
+  WEB: ["web", "वेब"],
+  OPEN: ["kholo", "khol", "kholiye", "open", "खोलो", "खोल", "खोलिए", "chalu", "चालू", "start", "launch", "kholna", "खोलना"],
   YOUTUBE: ["youtube", "yutub", "utube", "यूट्यूब", "यूटूब", "यूट्यूब"],
-  PLAY: ["chalao", "chala", "chalaiye", "play", "sunao", "bajao", "lagao", "चलाओ", "चलाइए", "सुनाओ", "बजाओ", "लगाओ"],
+  PLAY: ["chalao", "chala", "chalaiye", "play", "sunao", "bajao", "lagao", "चलाओ", "चलाइए", "सुनाओ", "बजाओ", "लगाओ", "dikhao", "दिखाओ"],
   GOOGLE: ["google", "gugal", "googal", "गूगल"],
   SEARCH: ["search", "sarch", "serch", "सर्च", "khojo", "khoj", "खोजो", "खोज", "dhundo", "dhoondho", "dhundho", "ढूंढो", "ढूँढो", "find", "lookup"],
-  REMIND: ["yaad", "याद", "remind", "reminder", "rimaindar", "रिमाइंडर", "alarm", "अलार्म"],
+  MAPS: ["raasta", "rasta", "rastaa", "रास्ता", "route", "directions", "direction", "map", "maps", "naksha", "नक्शा", "navigate", "navigation", "मैप", "मैप्स"],
+  GO: ["jaun", "jaaun", "jau", "jayein", "jaayein", "jaye", "jaaye", "pahunchu", "जाऊं", "जाऊँ", "जाएं", "जाएँ", "जाए", "पहुंचूं"],
+  REMIND: ["yaad", "याद", "remind", "reminder", "reminders", "rimaindar", "रिमाइंडर", "रिमाइंडर्स", "alarm", "अलार्म"],
+  LIST: ["list", "saare", "sare", "sab", "सारे", "सब", "all", "kaunse", "कौनसे", "konse"],
   TIME_WORD: ["time", "taim", "टाइम", "samay", "समय", "baje", "बजे", "bajaa", "बजा", "clock", "ghadi"],
   DAY_WORD: ["din", "दिन", "day", "date", "tarikh", "tareekh", "तारीख", "तारीख़", "vaar", "वार"],
   QUESTION: ["kitna", "kitne", "kitni", "kya", "kaun", "kaunsa", "konsa", "what", "whats", "which", "कितना", "कितने", "कितनी", "क्या", "कौन", "कौनसा", "batao", "bataiye", "बताओ", "बताइए", "tell"],
+  WH: ["kaise", "kaisa", "kaisi", "kyun", "kyon", "kab", "kahan", "who", "how", "why", "when", "where", "कैसे", "कैसा", "कैसी", "क्यों", "कब", "कहाँ", "कहां"],
   NOW: ["abhi", "अभी", "now", "current"],
   TODAY: ["aaj", "आज", "today"],
   YES: ["haan", "han", "ha", "haa", "yes", "yeah", "yep", "ok", "okay", "theek", "thik", "हाँ", "हां", "हा", "ठीक", "sahi", "सही", "confirm", "bilkul", "बिल्कुल"],
@@ -32,6 +40,15 @@ const LEXICON: Record<Concept, string[]> = {
   SCREEN: ["screen", "skrin", "स्क्रीन", "likhkar", "likh", "लिखकर", "text", "caption", "captions", "कैप्शन", "subtitle"],
   ANSWER: ["jawab", "javab", "जवाब", "answer", "reply", "show", "dikhao", "दिखाओ", "display"],
   ONLY: ["only", "sirf", "सिर्फ", "keval", "केवल", "bas"],
+  EMERGENCY: ["emergency", "imarjensi", "इमरजेंसी", "एमरजेंसी", "aapatkal", "आपातकाल", "police", "पुलिस", "ambulance", "एम्बुलेंस", "एंबुलेंस", "bachao", "बचाओ", "112"],
+  BRIGHTNESS: ["brightness", "briteness", "ब्राइटनेस", "roshni", "रोशनी", "ujala", "उजाला"],
+  DIM: ["dim", "डिम"],
+  UP: ["badhao", "barhao", "badhaiye", "बढ़ाओ", "बढ़ाइए", "बढाओ", "zyada", "jyada", "ज़्यादा", "ज्यादा", "increase", "high", "higher", "raise", "tez", "तेज़", "तेज", "up", "full"],
+  DOWN: ["kam", "कम", "low", "lower", "decrease", "reduce", "ghatao", "घटाओ", "dim", "halki", "हल्की", "down", "dark"],
+  HELP: ["help", "madad", "मदद", "sahayata", "सहायता"],
+  CAN: ["sakte", "sakti", "sakta", "सकते", "सकती", "सकता", "can"],
+  INFO: ["weather", "mausam", "मौसम", "news", "khabar", "khabrein", "खबर", "ख़बर", "samachar", "समाचार", "score", "cricket", "price", "bhav", "भाव"],
+  NUMBER: ["number", "nambar", "नंबर"],
 };
 
 interface Entry {
@@ -49,25 +66,31 @@ for (const e of ENTRIES) {
   EXACT.get(e.key)!.add(e.concept);
 }
 
+/**
+ * Spelling tolerance only for long brand-like words where a typo is harmless.
+ * Never for EMERGENCY, CALL, YES/NO and friends: "batao" must not become "bachao".
+ */
+const FUZZY_OK = new Set<Concept>(["WHATSAPP", "MESSAGE", "YOUTUBE", "GOOGLE", "BRIGHTNESS", "REMIND", "SEARCH", "STATUS"]);
+
 /** Exact key match, plus edit distance 1 for keys of 5+ characters (catches "watsep", "messeg"). */
 export function conceptsFor(key: string): Set<Concept> {
   const found = new Set(EXACT.get(key) ?? []);
-  if (key.length >= 5) {
+  if (key.length >= 5 && !/^\d+$/.test(key)) {
     for (const e of ENTRIES) {
-      if (e.key.length >= 5 && !found.has(e.concept) && levenshtein(key, e.key) <= 1) found.add(e.concept);
+      if (FUZZY_OK.has(e.concept) && e.key.length >= 5 && !found.has(e.concept) && levenshtein(key, e.key) <= 1) found.add(e.concept);
     }
   }
   return found;
 }
 
-/** Grammatical glue: ignored when extracting names, subjects and queries. */
+/** Grammatical glue: ignored when extracting names, subjects, queries and destinations. */
 const STOP_WORDS = [
-  "par", "pe", "per", "पर", "पे", "on", "in", "at", "mein", "me", "mai", "में", "se", "से",
+  "par", "pe", "per", "पर", "पे", "on", "in", "at", "mein", "me", "mai", "में", "se", "से", "tak", "तक",
   "karo", "kar", "karna", "kariye", "kijiye", "करो", "कर", "करना", "कीजिए", "करिए", "do", "दो", "dena", "देना",
-  "the", "a", "an", "for", "to", "of", "about", "my", "me", "is", "it", "its", "and", "with",
+  "the", "a", "an", "for", "to", "of", "about", "my", "is", "it", "its", "and", "with", "are", "please", "us",
   "ko", "को", "mujhe", "मुझे", "mera", "meri", "mere", "मेरा", "मेरी", "मेरे", "liye", "लिए",
   "ka", "ki", "ke", "का", "की", "के", "hai", "है", "hain", "हैं", "dilana", "दिलाना", "dilao", "दिलाओ",
-  "dila", "dilaiye", "दिलाइए", "set", "ek", "एक", "please", "wala", "wali", "वाला", "वाली", "kuch", "कुछ",
+  "dila", "dilaiye", "दिलाइए", "set", "ek", "एक", "wala", "wali", "वाला", "वाली", "kuch", "कुछ", "hoga", "होगा",
 ];
 export const STOP_KEYS = new Set(STOP_WORDS.map(keyOf));
 

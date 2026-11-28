@@ -3,12 +3,19 @@ import type { Lang } from "../i18n/types";
 export const INTENTS = [
   "call",
   "whatsapp_message",
+  "send_sms",
+  "emergency_call",
   "open_whatsapp",
   "open_youtube",
+  "open_site",
   "google_search",
+  "maps_directions",
   "set_reminder",
+  "list_reminders",
   "ask_time",
   "ask_date",
+  "help",
+  "set_brightness",
   "confirm_yes",
   "confirm_no",
   "change_mode",
@@ -23,12 +30,16 @@ export const MAX_INPUT_LENGTH = 300;
 /** The contract shared by the rule engine and the (optional) LLM route. */
 export interface IntentResult {
   intent: IntentName;
-  /** Canonical contact name when resolved, otherwise the name as heard. */
+  /** Canonical contact name when resolved, the name as heard, or a phone number. */
   contact: string | null;
   message: string | null;
   /** ISO 8601 timestamp for reminders. */
   time: string | null;
-  /** Search query, or the target mode for change_mode ("captions" | "voice"). */
+  /**
+   * Free-text slot: search query, destination, site id/name,
+   * "captions" | "voice" for change_mode, "up" | "down" for set_brightness,
+   * "status" for open_whatsapp.
+   */
   query: string | null;
   language: Lang;
   confidence: number;
@@ -39,9 +50,11 @@ export interface Contact {
   name: string;
   aliases: string[];
   phone: string;
+  /** Shipped demo entry with a fictional number. */
+  demo?: boolean;
 }
 
-export type ContactMatchKind = "name" | "alias" | "fuzzy" | "weak" | "ambiguous" | "none";
+export type ContactMatchKind = "name" | "alias" | "fuzzy" | "ambiguous" | "none";
 export type ClarifyField = "contact" | "message" | "time" | "query";
 
 /** Engine-side details that are not part of the strict result schema. */
@@ -51,6 +64,12 @@ export interface ParseMeta {
   spokenName: string | null;
   candidateIds: string[];
   clarify: ClarifyField | null;
+  /** Valid Indian mobile number found in the command, as +91XXXXXXXXXX. */
+  phone: string | null;
+  /** Known site id for open_site, null for an unknown site name. */
+  site: string | null;
+  /** "question" when google_search comes from a general question we refuse to answer ourselves. */
+  source: "question" | null;
 }
 
 export interface ParseOutcome {

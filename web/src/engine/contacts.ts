@@ -1,5 +1,6 @@
 import { keyOf, levenshtein, tokenize } from "./normalize";
 import { RECIPIENT_KEYS, STOP_KEYS, type Concept } from "./lexicon";
+import { isSiteKey } from "./sites";
 import type { Contact, ContactMatchKind } from "./types";
 
 export interface TaggedToken {
@@ -20,15 +21,29 @@ export interface ContactMatch {
   candidates: Contact[];
 }
 
-const SCORE = { nameAndAlias: 0.97, name: 0.95, alias: 0.9, fuzzy: 0.75, weak: 0.5, ambiguous: 0.45, none: 0.4 };
+/**
+ * Fuzzy matches score below the clarify threshold on purpose: a near miss
+ * ("Rahil") makes the assistant ask "Did you mean Rahul?" instead of guessing.
+ */
+const SCORE = { nameAndAlias: 0.97, name: 0.95, alias: 0.9, fuzzy: 0.55, ambiguous: 0.45, none: 0.4 };
 
 function keysOf(text: string): string[] {
   return tokenize(text).map((t) => t.key);
 }
 
-/** Tokens that could be part of a name: not glue, not fillers, not command words. */
+/** Tokens that could be part of a name: not glue, fillers, command words, digits or site names. */
 function nameCandidates(tokens: TaggedToken[]): TaggedToken[] {
-  return tokens.filter((t) => !t.filler && t.concepts.size === 0 && !STOP_KEYS.has(t.key) && t.key.length >= 2 && !/^\d/.test(t.key));
+  return tokens.filter(
+    (t) => !t.filler && t.concepts.size === 0 && !STOP_KEYS.has(t.key) && t.key.length >= 2 && !/^\d/.test(t.key) && !isSiteKey(t.key),
+  );
+}
+
+/**
+ * Strict fuzzy rule: one edit, same first letter, both words at least 4 letters.
+ * "Rahil" ~ "Rahul" yes; "Shaurya" ~ "Sharma" no; "Sunil" ~ "Sunita" no.
+ */
+function isNearMiss(word: string, name: string): boolean {
+  return word.length >= 4 && name.length >= 4 && word[0] === name[0] && levenshtein(word, name) === 1;
 }
 
 function scoreContact(contact: Contact, candidates: TaggedToken[]): { score: number; kind: ContactMatchKind } {
@@ -36,25 +51,20 @@ function scoreContact(contact: Contact, candidates: TaggedToken[]): { score: num
   const aliasKeys = contact.aliases.flatMap(keysOf);
   let name = false;
   let alias = false;
-  let bestDist = Infinity;
+  let near = false;
   for (const t of candidates) {
     if (nameKeys.includes(t.key)) name = true;
     else if (aliasKeys.includes(t.key)) alias = true;
-    else if (t.key.length >= 3) {
-      for (const nk of nameKeys) {
-        if (nk.length >= 4) bestDist = Math.min(bestDist, levenshtein(t.key, nk));
-      }
-    }
+    else if (nameKeys.some((nk) => isNearMiss(t.key, nk))) near = true;
   }
   if (name && alias) return { score: SCORE.nameAndAlias, kind: "name" };
   if (name) return { score: SCORE.name, kind: "name" };
   if (alias) return { score: SCORE.alias, kind: "alias" };
-  if (bestDist === 1) return { score: SCORE.fuzzy, kind: "fuzzy" };
-  if (bestDist === 2) return { score: SCORE.weak, kind: "weak" };
+  if (near) return { score: SCORE.fuzzy, kind: "fuzzy" };
   return { score: 0, kind: "none" };
 }
 
-/** The name as the user said it, for honest clarification ("'Rohit' nahi mila"). */
+/** The name as the user said it, for honest follow-ups ("Rohit ka number bataiye"). */
 function spokenName(tokens: TaggedToken[], candidates: TaggedToken[]): string | null {
   for (let i = 0; i < tokens.length; i++) {
     if (RECIPIENT_KEYS.has(tokens[i].key)) {
@@ -89,7 +99,6 @@ export function matchContact(tokens: TaggedToken[], contacts: Contact[]): Contac
   return { contact: top.contact, kind: top.kind, score: top.score, spoken, candidates: [top.contact] };
 }
 
-/** Exposed for the contact editor: does this text name exactly one contact? */
 export function contactKey(name: string): string {
   return keyOf(name);
 }

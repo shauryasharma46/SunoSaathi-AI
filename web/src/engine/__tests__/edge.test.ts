@@ -44,16 +44,23 @@ describe("contact names", () => {
     expect(meta.contactMatch).toBe("alias");
   });
 
-  it("near miss 'Rahil' still resolves (confirmation screen is the safety net)", () => {
+  it("near miss 'Rahil' is a guess to confirm, never a silent match", () => {
     const { meta, result } = parse("Rahil ko call karo");
     expect(meta.contactId).toBe("rahul");
     expect(meta.contactMatch).toBe("fuzzy");
-    expect(result.confidence).toBeGreaterThanOrEqual(CLARIFY_THRESHOLD);
+    expect(result.confidence).toBeLessThan(CLARIFY_THRESHOLD);
+    expect(meta.clarify).toBe("contact");
   });
 
-  it("weak match 'Sunil' asks once instead of guessing", () => {
-    const { result, meta } = parse("Sunil ko call karo");
-    expect(result.confidence).toBeLessThan(CLARIFY_THRESHOLD);
+  it.each([
+    ["Shaurya ko call karo", "Shaurya"],
+    ["Sunil ko call karo", "Sunil"],
+    ["Sharad ko call karo", "Sharad"],
+  ])("strict matching: '%s' matches nobody", (text, heard) => {
+    const { result, meta } = parse(text);
+    expect(meta.contactId).toBeNull();
+    expect(meta.contactMatch).toBe("none");
+    expect(result.contact).toBe(heard);
     expect(meta.clarify).toBe("contact");
   });
 
@@ -156,7 +163,7 @@ describe("message words never trigger other intents", () => {
 describe("yes / no / unknown", () => {
   it.each(["haan", "Haan ji", "ji haan", "हाँ", "yes", "theek hai", "ok"])("yes: %s", (t) => expect(parse(t).result.intent).toBe("confirm_yes"));
   it.each(["nahi", "नहीं", "no", "cancel", "nahi rehne do", "mat karo"])("no: %s", (t) => expect(parse(t).result.intent).toBe("confirm_no"));
-  it.each(["", "   ", "asdf qwerty", "aaj mausam achha hai", "मुझे भूख लगी है"])("unknown: '%s'", (t) => {
+  it.each(["", "   ", "asdf qwerty", "मुझे भूख लगी है", "Rahul"])("unknown: '%s'", (t) => {
     const { result } = parse(t);
     expect(result.intent).toBe("unknown");
     expect(result.confidence).toBe(0);
@@ -168,8 +175,9 @@ describe("yes / no / unknown", () => {
     expect(result.query).toBeNull();
   });
 
-  it("Search with no query asks what to search", () => {
-    expect(parse("Google kholo").meta.clarify).toBe("query");
+  it("'Google kholo' opens Google; 'search karo' alone asks what to search", () => {
+    expect(parse("Google kholo").result).toMatchObject({ intent: "open_site", query: "google" });
+    expect(parse("search karo").meta.clarify).toBe("query");
   });
 
   it("voice mode back on", () => {
