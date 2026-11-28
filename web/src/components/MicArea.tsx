@@ -12,7 +12,26 @@ interface Props {
   onStart: () => void;
   onStop: () => void;
   onTalkNow: () => void;
+  /** Captions-only mode: bigger live transcript and status. */
+  captions?: boolean;
+  /** Hands-free mode: show the keyboard shortcuts. */
+  keysHint?: boolean;
 }
+
+const CHIP: Record<Activity, string> = {
+  off: "bg-surface text-ink ring-line",
+  wake: "bg-ok/15 text-ink ring-ok",
+  listening: "bg-red-600 text-white ring-red-700",
+  speaking: "bg-brand text-brand-ink ring-brand",
+  waiting: "bg-warn text-black ring-warn",
+};
+const CHIP_ICON: Record<Activity, "mic" | "stop" | "speaker" | "reminder"> = {
+  off: "stop",
+  wake: "mic",
+  listening: "mic",
+  speaking: "speaker",
+  waiting: "reminder",
+};
 
 const ORB: Record<Activity, string> = {
   off: "bg-brand text-brand-ink ring-brand/15",
@@ -27,7 +46,7 @@ const ORB: Record<Activity, string> = {
  * the mic). Waiting for the wake word: tap to speak without it. The state is
  * always written in words, never colour alone.
  */
-export function MicArea({ available, state, activity, interim, onStart, onStop, onTalkNow }: Props) {
+export function MicArea({ available, state, activity, interim, onStart, onStop, onTalkNow, captions = false, keysHint = false }: Props) {
   const { t } = useLang();
   const on = state !== "off";
   const label = !on ? t.voice.start : state === "wake" ? t.voice.talkNow : t.voice.state[activity];
@@ -46,14 +65,34 @@ export function MicArea({ available, state, activity, interim, onStart, onStop, 
         <span className="px-4">{label}</span>
       </button>
 
-      <p className="flex items-center gap-2 rounded-full bg-surface px-4 py-1.5 text-base font-semibold ring-1 ring-line" data-testid="activity" role="status">
-        <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${on ? "bg-red-600" : "bg-muted"}`} />
+      {/* Every state as icon + colour + words: never colour or sound alone. */}
+      <p
+        className={`flex items-center gap-2 rounded-full px-4 py-1.5 font-semibold ring-2 ${CHIP[activity]} ${captions ? "text-xl" : "text-base"}`}
+        data-testid="activity"
+        data-state={activity}
+      >
+        <Icon name={CHIP_ICON[activity]} className={captions ? "h-7 w-7" : "h-5 w-5"} />
         {t.voice.state[activity]}
       </p>
 
+      {captions && (
+        <p className="rounded-xl bg-surface px-3 py-2 text-center text-base ring-1 ring-line" data-testid="captions-banner">
+          CC · {t.modes.captionsBanner}
+        </p>
+      )}
+
       {state === "listening" && (
-        <p className="min-h-[2rem] text-center text-2xl font-semibold" aria-live="polite" data-testid="interim">
+        <p
+          className={`w-full text-center font-semibold ${captions ? "min-h-[4rem] rounded-2xl bg-black p-4 text-3xl text-white" : "min-h-[2rem] text-2xl"}`}
+          aria-live="polite"
+          data-testid="interim"
+        >
           {interim || "…"}
+        </p>
+      )}
+      {keysHint && (
+        <p className="rounded-xl bg-surface px-3 py-2 text-center text-base font-semibold ring-1 ring-line" data-testid="keys-hint">
+          ⌨ {t.modes.keysHint}
         </p>
       )}
       <p className="text-center text-lg">{on ? t.voice.wakeHint : t.tagline}</p>

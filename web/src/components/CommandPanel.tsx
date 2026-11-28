@@ -89,7 +89,7 @@ export function CommandPanel(p: Props) {
       </dl>
 
       <div className={`flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-2 ${toneRing}`} data-testid="action-card">
-        <p role="status" aria-live="polite" className="text-xl font-semibold" data-testid="action-text">
+        <p tabIndex={-1} className="text-xl font-semibold outline-none focus-visible:outline-4" data-testid="action-text">
           {card && cardText(card, t)}
         </p>
 

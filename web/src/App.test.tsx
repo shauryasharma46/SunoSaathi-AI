@@ -5,6 +5,8 @@ import { opener } from "./actions/opener";
 
 let openSpy: ReturnType<typeof vi.fn<(url: string) => boolean>>;
 beforeEach(() => {
+  // These tests cover the main screen; first-run setup has its own tests in modes.test.tsx.
+  localStorage.setItem("sunosaathi:profile", JSON.stringify({ setupDone: true }));
   openSpy = vi.fn<(url: string) => boolean>(() => true);
   vi.spyOn(opener, "open").mockImplementation(openSpy);
 });

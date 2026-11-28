@@ -59,6 +59,26 @@ body {
   }
 }
 
+/* Hands-free mode: every control is at least 72px (4.5rem) tall and wide. */
+.mode-handsfree button,
+.mode-handsfree a[href],
+.mode-handsfree select,
+.mode-handsfree input[type="text"],
+.mode-handsfree [role="radiogroup"] label {
+  min-height: 4.5rem;
+}
+.mode-handsfree button {
+  min-width: 4.5rem;
+}
+.mode-handsfree .pb-bar {
+  padding-bottom: calc(12rem + env(safe-area-inset-bottom));
+}
+
+/* Simple mode: a little larger base text on top of the chosen size. */
+.mode-simple body {
+  font-size: 1.125rem;
+}
+
 /* Room for the fixed two-row bottom bar. */
 .pb-bar {
   padding-bottom: calc(10rem + env(safe-area-inset-bottom));

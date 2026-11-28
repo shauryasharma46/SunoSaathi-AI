@@ -28,7 +28,7 @@ import { opener, isMobileDevice } from "./actions/opener";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { CapabilityStatus } from "./components/CapabilityStatus";
 import { CommandBox } from "./components/CommandBox";
-import { CommandPanel, type Card, type CardLink, type Entry } from "./components/CommandPanel";
+import { CommandPanel, cardText, type Card, type CardLink, type Entry } from "./components/CommandPanel";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { BottomBar, type BarKey } from "./components/BottomBar";
 import { SettingsSheet } from "./components/SettingsSheet";
@@ -39,6 +39,9 @@ import { ReminderAlert } from "./components/ReminderAlert";
 import { MicArea, type Activity } from "./components/MicArea";
 import { MicIndicator } from "./components/MicIndicator";
 import { VoiceSettings } from "./components/VoiceSettings";
+import { FirstRun, firstRunSpeech } from "./components/FirstRun";
+import { barKeys } from "./components/BottomBar";
+import { loadProfile, saveProfile, type Profile } from "./state/profile";
 
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 const isLevel = (v: unknown): v is number => typeof v === "number" && v >= 0.4 && v <= 1;
@@ -81,7 +84,18 @@ export default function App() {
   const [contacts, setContacts] = useState<Contact[]>(() => loadContacts());
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders());
   const [speechOn, setSpeechOn] = useState<boolean>(() => readJSON("speech", true, isBool));
-  const [captionsOnly, setCaptionsOnly] = useState<boolean>(() => readJSON("captionsOnly", false, isBool));
+  const [profile, setProfile] = useState<Profile>(() => loadProfile());
+  const updateProfile = useCallback((patch: Partial<Profile>) => {
+    setProfile((prev) => {
+      const next = { ...prev, ...patch };
+      saveProfile(next);
+      return next;
+    });
+  }, []);
+  // Captions-only is one of the profile modes: no speech, everything on screen.
+  const captionsOnly = profile.captions;
+  const setCaptionsOnly = useCallback((on: boolean) => updateProfile({ captions: on }), [updateProfile]);
+  const [announcement, setAnnouncement] = useState("");
   const [brightness, setBrightness] = useState<number>(() => readJSON("brightness", 1, isLevel));
 
   const [entry, setEntry] = useState<Entry | null>(null);
@@ -116,7 +130,8 @@ export default function App() {
   });
   const speaker = useSpeaker({
     voice,
-    rate,
+    // Simple mode speaks more slowly.
+    rate: profile.simple ? Math.max(0.7, +(rate * 0.85).toFixed(2)) : rate,
     enabled: speechOn && !captionsOnly,
     onPause: () => loop.pauseForSpeech(),
     onResume: () => loop.resumeAfterSpeech(),
@@ -124,7 +139,17 @@ export default function App() {
 
   /* ------------------------------------------------------- persistence */
   useEffect(() => void writeJSON("speech", speechOn), [speechOn]);
-  useEffect(() => void writeJSON("captionsOnly", captionsOnly), [captionsOnly]);
+  // Text size, contrast and mode classes live on <html> so every component follows them.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.fontSize = profile.textSize === 100 ? "" : `${profile.textSize}%`;
+    if (profile.highContrast) root.setAttribute("data-contrast", "high");
+    else root.removeAttribute("data-contrast");
+    root.classList.toggle("mode-handsfree", profile.handsFree);
+    root.classList.toggle("mode-simple", profile.simple);
+    root.classList.toggle("mode-screenreader", profile.screenReader);
+    root.classList.toggle("mode-captions", profile.captions);
+  }, [profile]);
   useEffect(() => void writeJSON("voiceURI", voiceURI), [voiceURI]);
   useEffect(() => void writeJSON("voiceRate", rate), [rate]);
   useEffect(() => {
@@ -135,7 +160,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = HTML_LANG[lang];
   }, [lang]);
-  const blocking = confirmTask !== null || contactsOpen || alert !== null || settingsOpen || historyOpen;
+  const blocking = confirmTask !== null || contactsOpen || alert !== null || settingsOpen || historyOpen || !profile.setupDone;
   useEffect(() => {
     shellRef.current?.toggleAttribute("inert", blocking);
   }, [blocking]);
@@ -146,8 +171,8 @@ export default function App() {
   }, []);
 
   const ctx = useCallback(
-    (strings: Strings = t, now = new Date()): PlanContext => ({ t: strings, lang, contacts, now, mobile: isMobileDevice(), reminders }),
-    [t, lang, contacts, reminders],
+    (strings: Strings = t, now = new Date()): PlanContext => ({ t: strings, lang, contacts, now, mobile: isMobileDevice(), reminders, simple: profile.simple }),
+    [t, lang, contacts, reminders, profile.simple],
   );
   /** Plan once for the screen and once for speech, with the same clock. */
   const dual = useCallback(
@@ -363,25 +388,80 @@ export default function App() {
       speakPair((s) => s.voice.again);
     },
     onError: (err) => {
-      if (confirmTask) return setHeardInDialog(t.mic[err]);
-      push(null, null, t.status.error, { kind: "result", tone: "warn", text: t.mic[err] });
-      speakPair((s) => s.mic[err]);
+      // An automatic start on page load can be refused because nobody has tapped yet: say that, not "permission denied".
+      const wasAuto = autoStarted.current;
+      autoStarted.current = false;
+      const pick = (s: Strings) => (wasAuto && err === "denied" ? s.modes.needsTap : s.mic[err]);
+      if (confirmTask) return setHeardInDialog(pick(t));
+      push(null, null, t.status.error, { kind: "result", tone: "warn", text: pick(t) });
+      speakPair(pick);
     },
   };
+
+  // Hands-free: try to open the mic when the page loads. Chrome may refuse until the first tap; onError then says so.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (profile.setupDone && profile.handsFree && caps.recognition && loop.state === "off") {
+      autoStarted.current = true;
+      loop.start();
+    }
+    // Only on first load / when hands-free is switched on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.setupDone, profile.handsFree, caps.recognition]);
 
   const stopListening = useCallback(() => {
     loop.stop();
     speaker.cancel();
   }, [loop, speaker]);
 
-  // Esc stops listening anywhere (inside the confirmation, Esc means "Nahi").
+  /**
+   * Keyboard: Esc = stop listening (inside the confirmation Esc means "Nahi"),
+   * Space = mic, and in hands-free mode 1–8 = the bottom-bar tasks.
+   * Ignored while typing or when a dialog is open.
+   */
+  const barRef = useRef<(key: BarKey, label: string) => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && micState !== "off" && !confirmTask && !contactsOpen && !alert) stopListening();
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+      const dialogOpen = !!confirmTask || contactsOpen || !!alert || settingsOpen || historyOpen || !profile.setupDone;
+      if (e.key === "Escape" && micState !== "off" && !dialogOpen) return stopListening();
+      if (typing || dialogOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === " " && !(el && (el.tagName === "BUTTON" || el.tagName === "A"))) {
+        e.preventDefault();
+        if (!caps.recognition) return;
+        if (micState === "off") loop.start();
+        else loop.beginSession();
+        return;
+      }
+      const n = Number(e.key);
+      if (profile.handsFree && n >= 1) {
+        const keys = barKeys(profile.simple);
+        const key = keys[n - 1];
+        if (key) {
+          e.preventDefault();
+          barRef.current(key, t.bar[key]);
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [alert, confirmTask, contactsOpen, micState, stopListening]);
+  }, [alert, caps.recognition, confirmTask, contactsOpen, historyOpen, loop, micState, profile, settingsOpen, stopListening, t]);
+
+  /* ------------------------------------------- announcements and focus */
+  // One live region announces every state; screen-reader mode adds mic changes and moves focus to results.
+  useEffect(() => {
+    if (!entry) return;
+    const c = entry.card;
+    if (c.kind === "waiting" && confirmTask) setAnnouncement(t.modes.announceConfirm(confirmCopy(confirmTask, t, new Date()).title));
+    else setAnnouncement(`${entry.understood}. ${cardText(c, t)}`);
+    if (profile.screenReader && c.kind !== "waiting") {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="action-text"]')?.focus());
+    }
+  }, [entry, confirmTask, profile.screenReader, t]);
+  useEffect(() => {
+    if (profile.screenReader) setAnnouncement(t.voice.state[micState]);
+  }, [micState, profile.screenReader, t]);
 
   /* --------------------------------------------------------- reminders */
   useEffect(() => {
@@ -423,6 +503,7 @@ export default function App() {
   const onStart = (key: Starter, label: string) => run((c) => startFlow(key, c), label);
 
   const onBar = (key: BarKey, label: string) => onStart(key, label);
+  barRef.current = onBar;
 
   /** Logo button: clear the view and go back to the start. */
   const goHome = () => {
@@ -486,7 +567,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <LanguageSwitcher />
+            <LanguageSwitcher big={profile.simple} />
             {(caps.limited || (lang !== "en" && caps.synthesis && !caps.hindiVoice)) && <CapabilityStatus caps={caps} />}
           </header>
 
@@ -499,6 +580,8 @@ export default function App() {
               onStart={() => loop.start()}
               onStop={stopListening}
               onTalkNow={() => loop.beginSession()}
+              captions={profile.captions}
+              keysHint={profile.handsFree}
             />
             <CommandPanel
               entry={entry}
@@ -516,7 +599,12 @@ export default function App() {
             <CommandBox ref={inputRef} onSubmit={handleText} />
           </main>
         </div>
-        <BottomBar onPress={onBar} />
+        <BottomBar onPress={onBar} simple={profile.simple} showKeys={profile.handsFree} />
+      </div>
+
+      {/* Every state change is announced here for screen readers (and is also visible on screen). */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="announcer">
+        {announcement}
       </div>
 
       {confirmTask && confirm && (
@@ -565,7 +653,12 @@ export default function App() {
             setSpeechOn(on);
             if (on) setCaptionsOnly(false);
           }}
-          onCaptions={setCaptionsOnly}
+          profile={profile}
+          onProfile={updateProfile}
+          onRerunSetup={() => {
+            setSettingsOpen(false);
+            updateProfile({ setupDone: false });
+          }}
           onResetBrightness={() => setBrightness(1)}
           onContacts={() => {
             setSettingsOpen(false);
@@ -588,6 +681,20 @@ export default function App() {
             onPreview={() => speaker.speak(st.voice.sample, { force: true })}
           />
         </SettingsSheet>
+      )}
+      {!profile.setupDone && (
+        <FirstRun
+          profile={profile}
+          onChange={updateProfile}
+          onLang={setLang}
+          onReadAloud={() => speaker.speak(firstRunSpeech(st), { force: true })}
+          onDone={() => {
+            updateProfile({ setupDone: true });
+            // This click is the user gesture Chrome needs to open the mic.
+            if (profile.handsFree && caps.recognition) loop.start();
+            requestAnimationFrame(() => inputRef.current?.focus());
+          }}
+        />
       )}
       {historyOpen && <HistorySheet history={history} onClose={() => setHistoryOpen(false)} />}
       {alert && <ReminderAlert reminder={alert} onDismiss={() => setAlert(null)} />}

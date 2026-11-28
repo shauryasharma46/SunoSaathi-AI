@@ -14,32 +14,62 @@ const ITEMS: { key: BarKey; icon: IconName; danger?: boolean }[] = [
   { key: "emergency", icon: "emergency", danger: true },
 ];
 
+/** Simple mode keeps only the six most common tasks. */
+export const SIMPLE_KEYS: BarKey[] = ["call", "whatsapp", "youtube", "google", "reminder", "emergency"];
+
+export function barKeys(simple: boolean): BarKey[] {
+  return simple ? SIMPLE_KEYS : ITEMS.map((i) => i.key);
+}
+
+interface Props {
+  onPress: (key: BarKey, label: string) => void;
+  simple?: boolean;
+  /** Show the 1–8 keyboard shortcuts. */
+  showKeys?: boolean;
+}
+
 /**
- * The daily tasks, always on screen: two rows of four so every target stays
- * large on a phone. Each button does the same as its spoken command.
+ * The daily tasks, always on screen. Two rows so every target stays large.
+ * Each button also has a spoken description for screen readers.
  */
-export function BottomBar({ onPress }: { onPress: (key: BarKey, label: string) => void }) {
+export function BottomBar({ onPress, simple = false, showKeys = false }: Props) {
   const { t } = useLang();
+  const keys = barKeys(simple);
+  const items = ITEMS.filter((i) => keys.includes(i.key));
   return (
     <nav aria-label={t.bar.label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <ul className="mx-auto grid max-w-xl grid-cols-4 gap-1 p-1.5">
-        {ITEMS.map(({ key, icon, danger }) => (
+      <ul className={`mx-auto grid max-w-xl gap-1 p-1.5 ${simple ? "grid-cols-3" : "grid-cols-4"}`}>
+        {items.map(({ key, icon, danger }, i) => (
           <li key={key}>
             <button
               type="button"
               onClick={() => onPress(key, t.bar[key])}
-              className={`flex min-h-[4rem] w-full flex-col items-center justify-center gap-0.5 rounded-xl text-sm font-bold ${
+              aria-describedby={`bar-hint-${key}`}
+              aria-keyshortcuts={showKeys ? String(i + 1) : undefined}
+              className={`bar-btn relative flex w-full flex-col items-center justify-center gap-0.5 rounded-xl font-bold ${simple ? "min-h-[5rem] text-lg" : "min-h-[4rem] text-sm"} ${
                 danger ? "bg-red-700 text-white" : "text-ink hover:bg-bg"
               }`}
             >
+              {showKeys && (
+                <span aria-hidden="true" className="absolute left-1.5 top-1 text-xs font-bold opacity-70">
+                  {i + 1}
+                </span>
+              )}
               <span className={danger ? "text-white" : "text-brand"}>
-                <Icon name={icon} className="h-7 w-7" />
+                <Icon name={icon} className={simple ? "h-9 w-9" : "h-7 w-7"} />
               </span>
               {t.bar[key]}
             </button>
           </li>
         ))}
       </ul>
+      <div className="sr-only">
+        {items.map(({ key }) => (
+          <span key={key} id={`bar-hint-${key}`}>
+            {t.barHints[key]}
+          </span>
+        ))}
+      </div>
     </nav>
   );
 }

@@ -59,6 +59,8 @@ export interface PlanContext {
   now: Date;
   mobile: boolean;
   reminders: Reminder[];
+  /** Simple (elderly) mode: shorter replies. */
+  simple?: boolean;
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -201,7 +203,7 @@ export function plan(o: ParseOutcome, ctx: PlanContext): Plan {
     case "ask_date":
       return { kind: "say", understood: u.date, text: r.dateToday(now) };
     case "help":
-      return { kind: "say", understood: u.help, text: r.help, examples: [...r.examples] };
+      return { kind: "say", understood: u.help, text: ctx.simple ? t.modes.helpShort : r.help, examples: [...r.examples] };
 
     case "change_mode":
       return result.query === "voice"

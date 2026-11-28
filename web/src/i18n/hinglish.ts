@@ -228,5 +228,49 @@ export const hinglish: Strings = {
     added: (n) => `${n} save ho gaya.`,
   },
 
+
+  modes: {
+    title: "SunoSaathi ko apne hisaab se chuniye",
+    intro: "Aap kaise use karna chahenge? Ek ya zyada chuniye. Baad mein Settings se kabhi bhi badal sakte hain.",
+    step1: "1. Bhasha chuniye",
+    step2: "2. Kaise use karenge?",
+    readAloud: "Sunkar samjhiye",
+    start: "Shuru karein",
+    rerun: "Shuruaati setup dobara",
+    handsFree: {
+      name: "Bina haath (Hands-free)",
+      desc: "“SunoSaathi” bolkar kaam boliye, Haan/Nahi bhi bolkar. Bahut bade button. Keyboard: Space = mic, Y/N = Haan/Nahi, Esc = band, 1–8 = neeche ke kaam. Sirf tab sunta hai jab yeh tab Chrome mein khula ho; page khulne par ek tap lag sakta hai.",
+    },
+    screenReader: {
+      name: "Screen reader ke liye",
+      desc: "Har badlav screen reader ko bataya jaata hai, confirmation par focus apne aap jaata hai, aur sab kuch sirf keyboard se chalta hai. VoiceOver aur NVDA ko dhyan mein rakhkar banaya hai, inke saath abhi poori jaanch nahi hui hai.",
+    },
+    captions: {
+      name: "Sirf captions (sunne mein dikkat)",
+      desc: "App bolta nahi. Aap jo bolte hain wo live likha dikhta hai, aur har jawab aur halat screen par. Reminder par poori screen chamakti hai. Likhne ka box hamesha dikhta hai.",
+    },
+    simple: { name: "Aasaan (buzurgon ke liye)", desc: "Kam button, bade akshar, ek bada mic, chhote aur dheere jawab." },
+    textSize: "Akshar ka size",
+    smaller: "Chhote akshar",
+    larger: "Bade akshar",
+    contrast: "Tez contrast (kaala-peela)",
+    keysHint: "Space = mic · Y/N = Haan/Nahi · Esc = band · 1–8 = neeche ke kaam",
+    captionsBanner: "Captions mode: app bolta nahi, sab kuch yahan likha dikhega.",
+    helpShort: "Aap boliye: “Rahul ko call karo”, “YouTube kholo”, ya “kal subah 7 baje dawa ki yaad dilana”.",
+    announceConfirm: (title) => `Confirmation: ${title} Haan ke liye Y, Nahi ke liye N dabaiye.`,
+    needsTap: "Chrome ne mic apne aap chalu nahi karne diya. Ek baar “Sunna shuru karo” dabaiye.",
+  },
+
+  barHints: {
+    call: "Kisi ko phone karne ke liye",
+    whatsapp: "WhatsApp kholne ke liye",
+    youtube: "YouTube kholne ke liye",
+    shorts: "YouTube Shorts kholne ke liye",
+    reels: "Instagram Reels kholne ke liye",
+    google: "Google par dhoondhne ke liye",
+    reminder: "Reminder lagane ke liye",
+    emergency: "112 par emergency call, pehle poocha jayega",
+  },
+
   when: (d, now) => formatWhen(d, now, "hinglish"),
 };

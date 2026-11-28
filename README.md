@@ -48,6 +48,19 @@ understood / action card" area, the text box, and one bottom bar with the eight 
 voice in Hindi, Hinglish and English. History and Settings (speech, captions-only, contacts,
 reminders, voice) sit behind two small buttons.
 
+### Accessibility modes (combine freely, change any time in Settings)
+
+A first-run setup asks for the language (big buttons) and how you want to use SunoSaathi. It works by
+touch, keyboard (1–4 toggle modes, Enter starts) and can be read aloud. Text size (100–200%) and a
+high-contrast black-and-yellow theme are also there. Everything is remembered in this browser.
+
+| Mode | What it does | Honest limits |
+|---|---|---|
+| **Hands-free** | Wake word + auto-listening sessions, Haan/Nahi by voice, every control ≥ 72px, keys: Space = mic, Y/N, Esc = stop, 1–8 = bottom tasks | Only while the tab is open in Chrome; Chrome may need one tap before the mic opens on page load (the app says so) |
+| **Screen-reader friendly** | Landmarks, one live region announcing every state, focus moves to results and to the confirmation (Haan), descriptive button labels, keyboard-only use end to end | Designed for VoiceOver/NVDA; not yet fully tested with them |
+| **Captions-only** | No speech at all; live transcript of what you say; status chip with icon, colour and text; full-screen flashing reminder alert; text box always visible | Speech recognition still needs Chrome; typing always works |
+| **Simple (elders)** | Big language buttons, one big mic, six tasks only (Call, WhatsApp, YouTube, Google, Reminder, Emergency), short polite "aap" replies, slower speech | — |
+
 ### Pop-ups and links
 
 Browsers only let a page open a new tab, the dialler or the SMS app right after a real tap. After a

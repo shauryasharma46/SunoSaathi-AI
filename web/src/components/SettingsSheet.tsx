@@ -2,14 +2,18 @@ import type { ReactNode } from "react";
 import { useLang } from "../i18n";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
+import { ModeControls } from "./ModeControls";
+import type { Profile } from "../state/profile";
 
 interface Props {
   speechOn: boolean;
   captionsOnly: boolean;
+  profile: Profile;
+  onProfile: (patch: Partial<Profile>) => void;
+  onRerunSetup: () => void;
   brightness: number;
   reminderCount: number;
   onSpeech: (on: boolean) => void;
-  onCaptions: (on: boolean) => void;
   onResetBrightness: () => void;
   onContacts: () => void;
   onReminders: () => void;
@@ -31,10 +35,6 @@ export function SettingsSheet(p: Props) {
           {t.settings.speech}
         </span>
         <span className={`rounded-full px-3 py-1 text-base ${speaking ? "bg-brand text-brand-ink" : "bg-bg"}`}>{speaking ? t.settings.on : t.settings.off}</span>
-      </button>
-      <button type="button" role="switch" aria-checked={p.captionsOnly} onClick={() => p.onCaptions(!p.captionsOnly)} className={row}>
-        <span>CC {t.settings.captionsOnly}</span>
-        <span className={`rounded-full px-3 py-1 text-base ${p.captionsOnly ? "bg-brand text-brand-ink" : "bg-bg"}`}>{p.captionsOnly ? t.settings.on : t.settings.off}</span>
       </button>
       <button type="button" onClick={p.onContacts} className={row}>
         <span className="flex items-center gap-2">
@@ -59,6 +59,12 @@ export function SettingsSheet(p: Props) {
           <span className="text-base">{t.settings.resetScreen}</span>
         </button>
       )}
+      <h3 className="pt-2 text-xl font-bold">{t.modes.step2.replace(/^\d+\.\s*/, "")}</h3>
+      <ModeControls profile={p.profile} onChange={p.onProfile} />
+      <button type="button" onClick={p.onRerunSetup} className={row}>
+        {t.modes.rerun}
+        <span aria-hidden="true">›</span>
+      </button>
       {p.children}
       <p className="pt-2 text-sm text-muted">{t.footerHonesty}</p>
     </Sheet>

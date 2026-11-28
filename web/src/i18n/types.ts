@@ -262,5 +262,41 @@ export interface Strings {
     added: (name: string) => string;
   };
 
+  /** First-run setup and the four combinable accessibility modes. */
+  modes: {
+    title: string;
+    intro: string;
+    step1: string;
+    step2: string;
+    readAloud: string;
+    start: string;
+    rerun: string;
+    handsFree: { name: string; desc: string };
+    screenReader: { name: string; desc: string };
+    captions: { name: string; desc: string };
+    simple: { name: string; desc: string };
+    textSize: string;
+    smaller: string;
+    larger: string;
+    contrast: string;
+    keysHint: string;
+    captionsBanner: string;
+    helpShort: string;
+    announceConfirm: (title: string) => string;
+    needsTap: string;
+  };
+
+  /** Descriptive labels for the bottom-bar buttons (read by screen readers). */
+  barHints: {
+    call: string;
+    whatsapp: string;
+    youtube: string;
+    shorts: string;
+    reels: string;
+    google: string;
+    reminder: string;
+    emergency: string;
+  };
+
   when: (d: Date, now: Date) => string;
 }

@@ -228,5 +228,49 @@ export const en: Strings = {
     added: (n) => `${n} saved.`,
   },
 
+
+  modes: {
+    title: "Set up SunoSaathi your way",
+    intro: "How would you like to use it? Choose one or more. You can change this any time in Settings.",
+    step1: "1. Choose a language",
+    step2: "2. How will you use it?",
+    readAloud: "Read this aloud",
+    start: "Start",
+    rerun: "Run first-time setup again",
+    handsFree: {
+      name: "Hands-free",
+      desc: "Say “SunoSaathi” and your task, and answer Yes/No by voice. Very large buttons. Keyboard: Space = mic, Y/N = Yes/No, Esc = stop, 1–8 = the bottom tasks. Listens only while this tab is open in Chrome; you may need one tap when the page opens.",
+    },
+    screenReader: {
+      name: "Screen reader friendly",
+      desc: "Every change is announced to your screen reader, focus moves to confirmations, and everything works by keyboard alone. Designed with VoiceOver and NVDA in mind; not yet fully tested with them.",
+    },
+    captions: {
+      name: "Captions only (hard of hearing)",
+      desc: "The app does not speak. What you say appears live as text, and every reply and state is on screen. Reminders flash the whole screen. The text box is always visible.",
+    },
+    simple: { name: "Simple (for elders)", desc: "Fewer buttons, bigger text, one big mic, short and slower replies." },
+    textSize: "Text size",
+    smaller: "Smaller text",
+    larger: "Bigger text",
+    contrast: "High contrast (black and yellow)",
+    keysHint: "Space = mic · Y/N = Yes/No · Esc = stop · 1–8 = bottom tasks",
+    captionsBanner: "Captions mode: the app does not speak; everything appears here as text.",
+    helpShort: "Please say: “Call Rahul”, “Open YouTube”, or “Remind me to take medicine tomorrow at 7 am”.",
+    announceConfirm: (title) => `Confirmation: ${title} Press Y for Yes, N for No.`,
+    needsTap: "Chrome did not allow the mic to start by itself. Please press “Start listening” once.",
+  },
+
+  barHints: {
+    call: "To phone someone",
+    whatsapp: "To open WhatsApp",
+    youtube: "To open YouTube",
+    shorts: "To open YouTube Shorts",
+    reels: "To open Instagram Reels",
+    google: "To search Google",
+    reminder: "To set a reminder",
+    emergency: "Emergency call to 112, asks first",
+  },
+
   when: (d, now) => formatWhen(d, now, "en"),
 };
