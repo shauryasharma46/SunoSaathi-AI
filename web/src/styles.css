@@ -46,7 +46,28 @@ body {
   border-radius: 0.75rem;
 }
 
+/* Reminder alert: slow, high-contrast pulse (1 Hz) so it is seen without sound. */
+.reminder-flash {
+  background: #ffdd00;
+  color: #000;
+  animation: reminder-pulse 1s steps(1, end) infinite;
+}
+@keyframes reminder-pulse {
+  50% {
+    background: #000;
+    color: #ffdd00;
+  }
+}
+
+/* Room for the fixed bottom bar. */
+.pb-bar {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .reminder-flash {
+    animation: none;
+  }
   *,
   *::before,
   *::after {

@@ -1,43 +1,23 @@
 import { useLang } from "../i18n";
 import type { SpeechCapabilities } from "../speech/capabilities";
 
-/** Visible, text-based status. Never claims voice works when the probe says it doesn't. */
+/** Visible, text-based status. Shown only when something is Limited; never claims voice works when it doesn't. */
 export function CapabilityStatus({ caps }: { caps: SpeechCapabilities }) {
   const { t } = useLang();
-  const reasons: string[] = [];
-  if (!caps.recognition) reasons.push(t.limitedReasonNoRecognition);
-  if (!caps.voiceForLang) reasons.push(t.limitedReasonNoVoice);
-
+  if (!caps.limited) {
+    return (
+      <p className="flex items-center gap-2 text-base text-muted" data-testid="capability-status">
+        <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-ok" />
+        {t.status.ready} · {t.status.fullVoice}
+      </p>
+    );
+  }
   return (
-    <section
-      aria-live="polite"
-      aria-label={caps.limited ? t.statusLimited : t.statusReady}
-      className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${
-        caps.limited ? "bg-warn/10 ring-warn/40" : "bg-ok/10 ring-ok/40"
-      }`}
-      data-testid="capability-status"
-    >
-      <span
-        aria-hidden="true"
-        className={`mt-1 inline-block h-3 w-3 shrink-0 rounded-full ${caps.limited ? "bg-warn" : "bg-ok"}`}
-      />
-      <div className="flex flex-col gap-1">
-        <p className="text-lg font-bold">
-          {caps.limited ? (
-            <span className="rounded-md bg-warn px-2 py-0.5 text-sm uppercase tracking-wide text-black">{t.statusLimited}</span>
-          ) : (
-            t.statusReady
-          )}
-        </p>
-        {caps.limited ? (
-          reasons.map((r) => (
-            <p key={r} className="text-base text-ink">
-              {r}
-            </p>
-          ))
-        ) : (
-          <p className="text-base text-muted">{t.fullVoice}</p>
-        )}
+    <section aria-live="polite" className="flex items-start gap-3 rounded-2xl bg-warn/10 p-3 ring-1 ring-warn/40" data-testid="capability-status">
+      <span className="mt-0.5 shrink-0 rounded-md bg-warn px-2 py-0.5 text-sm font-bold uppercase tracking-wide text-black">{t.status.limited}</span>
+      <div className="flex flex-col gap-1 text-base">
+        {!caps.recognition && <p>{t.status.noRecognition}</p>}
+        {!caps.voiceForLang && <p>{t.status.noVoice}</p>}
       </div>
     </section>
   );

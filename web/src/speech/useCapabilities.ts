@@ -3,9 +3,8 @@ import type { Lang } from "../i18n/types";
 import { getVoices, probeCapabilities, type SpeechCapabilities } from "./capabilities";
 
 /** Voices load asynchronously in Chrome, so re-probe on `voiceschanged`. */
-export function useCapabilities(lang: Lang): SpeechCapabilities {
+export function useVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => getVoices());
-
   useEffect(() => {
     const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
     if (!synth) return;
@@ -14,6 +13,9 @@ export function useCapabilities(lang: Lang): SpeechCapabilities {
     synth.addEventListener?.("voiceschanged", update);
     return () => synth.removeEventListener?.("voiceschanged", update);
   }, []);
+  return voices;
+}
 
+export function useCapabilities(lang: Lang, voices: SpeechSynthesisVoice[]): SpeechCapabilities {
   return useMemo(() => probeCapabilities(lang, voices), [lang, voices]);
 }

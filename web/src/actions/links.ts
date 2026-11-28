@@ -7,7 +7,7 @@
 export function sanitizePhone(phone: string): string | null {
   const trimmed = phone.trim();
   const digits = trimmed.replace(/\D/g, "");
-  if (digits.length < 6 || digits.length > 15) return null;
+  if (digits.length < 3 || digits.length > 15) return null;
   return (trimmed.startsWith("+") ? "+" : "") + digits;
 }
 
@@ -19,8 +19,19 @@ export function telUrl(phone: string): string | null {
 /** wa.me wants the number without + and the text URL-encoded. */
 export function whatsappUrl(phone: string, text: string): string | null {
   const p = sanitizePhone(phone);
-  if (!p) return null;
+  if (!p || p.replace("+", "").length < 10) return null;
   return `https://wa.me/${p.replace("+", "")}?text=${encodeURIComponent(text)}`;
+}
+
+/** Plain WhatsApp: the app via wa.me on phones, WhatsApp Web on desktop. */
+export function whatsappHomeUrl(mobile: boolean): string {
+  return mobile ? "https://wa.me/" : "https://web.whatsapp.com/";
+}
+
+export function smsUrl(phone: string, body: string): string | null {
+  const p = sanitizePhone(phone);
+  if (!p || p.replace("+", "").length < 10) return null;
+  return `sms:${p}?body=${encodeURIComponent(body)}`;
 }
 
 export function youtubeUrl(query: string | null): string {
@@ -29,6 +40,10 @@ export function youtubeUrl(query: string | null): string {
 
 export function googleUrl(query: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+}
+
+export function mapsUrl(destination: string): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
 }
 
 /** Only ever show the last few digits when masking is required (locked state). */

@@ -1,9 +1,9 @@
-import { SPEECH_LOCALE, type Lang } from "../i18n/types";
+import { VOICE_LOCALE, type Lang } from "../i18n/types";
 
 export interface SpeechCapabilities {
   recognition: boolean;
   synthesis: boolean;
-  /** A synthesis voice exists whose lang matches the locale for this UI language. */
+  /** A synthesis voice exists for this UI language. */
   voiceForLang: boolean;
   /** Name of the voice we would use, for transparency in the UI. */
   voiceName: string | null;
@@ -32,6 +32,11 @@ export function pickVoice(voices: SpeechSynthesisVoice[], locale: string): Speec
   return pool.find((v) => v.localService) ?? pool[0];
 }
 
+/** Voice for a UI language. Hinglish prefers en-IN (reads Roman Hindi well), then any Hindi voice. */
+export function voiceFor(voices: SpeechSynthesisVoice[], lang: Lang): SpeechSynthesisVoice | null {
+  return pickVoice(voices, VOICE_LOCALE[lang]) ?? (lang === "hinglish" ? pickVoice(voices, "hi-IN") : null);
+}
+
 export function getVoices(win: Window = window): SpeechSynthesisVoice[] {
   try {
     return win.speechSynthesis?.getVoices() ?? [];
@@ -43,7 +48,7 @@ export function getVoices(win: Window = window): SpeechSynthesisVoice[] {
 export function probeCapabilities(lang: Lang, voices: SpeechSynthesisVoice[], win: Window = window): SpeechCapabilities {
   const recognition = hasRecognition(win);
   const synthesis = typeof win.speechSynthesis !== "undefined";
-  const voice = synthesis ? pickVoice(voices, SPEECH_LOCALE[lang]) : null;
+  const voice = synthesis ? voiceFor(voices, lang) : null;
   return {
     recognition,
     synthesis,

@@ -1,117 +1,335 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HTML_LANG, LangContext, STRINGS, isLang, type Lang } from "./i18n";
 import { readJSON, writeJSON } from "./state/storage";
-import { loadContacts } from "./state/contacts";
-import { useCapabilities } from "./speech/useCapabilities";
-import { findContact, parseCommand, type Contact } from "./engine";
-import { decide, resolveContactAnswer, type Step } from "./assistant/respond";
-import { telUrl } from "./actions/links";
-import { opener } from "./actions/opener";
+import { loadContacts, makeContact, saveContacts } from "./state/contacts";
+import { addReminder, dueReminders, loadReminders, saveReminders, upcoming, type Reminder } from "./state/reminders";
+import { useVoices, useCapabilities } from "./speech/useCapabilities";
+import { useSpeaker } from "./speech/useSpeaker";
+import { useRecognition, type MicError } from "./speech/useRecognition";
+import { parseCommand, siteById, type Contact } from "./engine";
+import {
+  answer,
+  confirmCopy,
+  handoff,
+  plan,
+  planTask,
+  remindersSummary,
+  startFlow,
+  type Pending,
+  type Plan,
+  type PlanContext,
+  type QuickOpen,
+  type Starter,
+  type Task,
+} from "./assistant/planner";
+import { opener, isMobileDevice } from "./actions/opener";
+import { whatsappHomeUrl } from "./actions/links";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { CapabilityStatus } from "./components/CapabilityStatus";
-import { QuickActions, type ActionKey } from "./components/QuickActions";
 import { CommandBox } from "./components/CommandBox";
-import { Conversation, type Turn } from "./components/Conversation";
+import { CommandPanel, type Card, type Entry } from "./components/CommandPanel";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { ActionTiles, type Shortcut } from "./components/ActionTiles";
+import { BottomBar, type BarKey } from "./components/BottomBar";
+import { ContactsScreen } from "./components/ContactsScreen";
+import { ReminderAlert } from "./components/ReminderAlert";
+import { MicArea, type Activity } from "./components/MicArea";
+import { SettingsBar } from "./components/SettingsBar";
 
-const LANG_KEY = "lang";
-const ENABLED_ACTIONS: ReadonlySet<ActionKey> = new Set<ActionKey>(["call", "time"]);
+const isBool = (v: unknown): v is boolean => typeof v === "boolean";
+const isLevel = (v: unknown): v is number => typeof v === "number" && v >= 0.4 && v <= 1;
+const REMINDER_CHECK_MS = 5000;
 
 export default function App() {
-  const [lang, setLangState] = useState<Lang>(() => readJSON<Lang>(LANG_KEY, "hinglish", isLang));
+  const [lang, setLangState] = useState<Lang>(() => readJSON<Lang>("lang", "hinglish", isLang));
   const t = STRINGS[lang];
-  const caps = useCapabilities(lang);
-  const [contacts] = useState<Contact[]>(() => loadContacts());
+  const voices = useVoices();
+  const caps = useCapabilities(lang, voices);
 
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [pendingContact, setPendingContact] = useState<Contact[] | null>(null);
-  const [confirmCall, setConfirmCall] = useState<Contact | null>(null);
+  const [contacts, setContacts] = useState<Contact[]>(() => loadContacts());
+  const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders());
+  const [speechOn, setSpeechOn] = useState<boolean>(() => readJSON("speech", true, isBool));
+  const [captionsOnly, setCaptionsOnly] = useState<boolean>(() => readJSON("captionsOnly", false, isBool));
+  const [brightness, setBrightness] = useState<number>(() => readJSON("brightness", 1, isLevel));
+
+  const [entry, setEntry] = useState<Entry | null>(null);
+  const [history, setHistory] = useState<Entry[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [confirmTask, setConfirmTask] = useState<Task | null>(null);
+  const [heardInDialog, setHeardInDialog] = useState("");
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const [alert, setAlert] = useState<Reminder | null>(null);
+  const [micError, setMicError] = useState(false);
+
   const nextId = useRef(1);
   const inputRef = useRef<HTMLInputElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
+  const speaker = useSpeaker(lang, voices, speechOn && !captionsOnly);
+  const say = speaker.speak;
 
-  const setLang = useCallback((next: Lang) => {
-    setLangState(next);
-    writeJSON(LANG_KEY, next);
-  }, []);
-
+  /* ------------------------------------------------------- persistence */
+  useEffect(() => void writeJSON("speech", speechOn), [speechOn]);
+  useEffect(() => void writeJSON("captionsOnly", captionsOnly), [captionsOnly]);
+  useEffect(() => {
+    writeJSON("brightness", brightness);
+    // In-app dimming only. The phone's own brightness is out of a browser's reach.
+    document.documentElement.style.filter = brightness < 1 ? `brightness(${brightness})` : "";
+  }, [brightness]);
   useEffect(() => {
     document.documentElement.lang = HTML_LANG[lang];
   }, [lang]);
-
-  // While the confirmation is open, everything behind it is inert for mouse, keyboard and screen readers.
+  const blocking = confirmTask !== null || contactsOpen || alert !== null;
   useEffect(() => {
-    shellRef.current?.toggleAttribute("inert", confirmCall !== null);
-  }, [confirmCall]);
+    shellRef.current?.toggleAttribute("inert", blocking);
+  }, [blocking]);
 
-  const addTurn = useCallback((turn: Omit<Turn, "id">) => {
-    setTurns((prev) => [...prev, { ...turn, id: nextId.current++ }]);
+  const setLang = useCallback((next: Lang) => {
+    setLangState(next);
+    writeJSON("lang", next);
   }, []);
 
-  const apply = useCallback(
-    (step: Step) => {
-      setPendingContact(null);
-      if (step.kind === "say") addTurn({ role: "saathi", text: step.text, examples: step.examples });
-      else if (step.kind === "clarify-contact") {
-        addTurn({ role: "saathi", text: step.text, options: step.options });
-        setPendingContact(step.options);
-      } else if (step.kind === "confirm-call") setConfirmCall(step.contact);
+  const ctx = useCallback(
+    (): PlanContext => ({ t, lang, contacts, now: new Date(), mobile: isMobileDevice(), reminders }),
+    [t, lang, contacts, reminders],
+  );
+
+  /* ------------------------------------------------- the action view */
+  const push = useCallback((said: string | null, pressed: string | null, understood: string, card: Card) => {
+    setEntry((prev) => {
+      if (prev) setHistory((h) => [...h, prev].slice(-20));
+      return { id: nextId.current++, said, pressed, understood, card };
+    });
+  }, []);
+  const updateCard = useCallback((card: Card) => setEntry((prev) => (prev ? { ...prev, card } : prev)), []);
+
+  const openWithStatus = useCallback(
+    (url: string, status: string): { text: string; card: Card } => {
+      const ok = opener.open(url);
+      const text = ok ? status : t.result.blocked;
+      const link = /^https?:/i.test(url) ? { url, label: t.panel.openLink } : undefined;
+      return { text, card: { kind: "result", tone: ok ? "ok" : "warn", text, link } };
     },
-    [addTurn],
+    [t],
+  );
+
+  const present = useCallback(
+    (p: Plan, said: string | null, pressed: string | null = null) => {
+      setPending(null);
+      setMicError(false);
+      switch (p.kind) {
+        case "ask":
+          setPending(p.pending);
+          push(said, pressed, p.understood, { kind: "ask", question: p.question, options: p.options, quick: p.quick });
+          say(p.question);
+          return;
+        case "confirm": {
+          setHeardInDialog("");
+          setConfirmTask(p.task);
+          push(said, pressed, p.understood, { kind: "waiting" });
+          say(`${confirmCopy(p.task, t, new Date()).title} ${t.confirm.prompt}`);
+          return;
+        }
+        case "open": {
+          const { text, card } = openWithStatus(p.url, p.status);
+          push(said, pressed, p.understood, card);
+          say(text);
+          return;
+        }
+        case "say":
+          push(said, pressed, p.understood, { kind: "result", tone: "info", text: p.text, examples: p.examples, showReminders: p.showReminders });
+          say(p.text);
+          return;
+        case "mode":
+          setCaptionsOnly(p.mode === "captions");
+          if (p.mode === "voice") setSpeechOn(true);
+          push(said, pressed, p.understood, { kind: "result", tone: "ok", text: p.text });
+          if (p.mode === "voice") say(p.text, true);
+          else speaker.cancel();
+          return;
+        case "brightness":
+          setBrightness((b) => (p.direction === "down" ? Math.max(0.4, +(b - 0.2).toFixed(2)) : Math.min(1, +(b + 0.2).toFixed(2))));
+          push(said, pressed, p.understood, { kind: "result", tone: "ok", text: p.text });
+          say(p.text);
+          return;
+      }
+    },
+    [openWithStatus, push, say, speaker, t],
   );
 
   const handleText = useCallback(
-    (text: string) => {
-      addTurn({ role: "user", text });
-      const ctx = { t, contacts, now: new Date() };
-      const outcome = parseCommand(text, { contacts, now: ctx.now, uiLang: lang });
-      if (pendingContact) {
-        // A full new command (e.g. "WhatsApp kholo") replaces the question instead of being read as a name.
-        const isNewCommand = outcome.result.intent !== "unknown" && outcome.result.intent !== "confirm_yes" && outcome.result.intent !== "confirm_no";
-        apply(isNewCommand ? decide(outcome, ctx) : resolveContactAnswer(outcome, findContact(text, contacts), pendingContact, ctx));
-        return;
+    (raw: string) => {
+      const text = raw.trim();
+      if (!text) return;
+      const c = ctx();
+      if (pending) {
+        const reply = answer(text, pending, c);
+        if (reply) return present(reply, text);
       }
-      apply(decide(outcome, ctx));
+      present(plan(parseCommand(text, { contacts: c.contacts, now: c.now, uiLang: lang }), c), text);
     },
-    [addTurn, apply, contacts, lang, pendingContact, t],
+    [ctx, lang, pending, present],
   );
 
+  /* ------------------------------------------------------ confirmation */
   const closeConfirm = useCallback(() => {
-    setConfirmCall(null);
+    setConfirmTask(null);
+    setHeardInDialog("");
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
 
   const onConfirmYes = useCallback(() => {
-    if (!confirmCall) return;
-    const url = telUrl(confirmCall.phone);
+    const task = confirmTask;
+    if (!task) return;
     closeConfirm();
-    if (!url) {
-      addTurn({ role: "saathi", text: t.replies.cancelled });
+    if (task.type === "reminder" && task.time) {
+      const what = task.what ?? t.reminders.alertTitle;
+      const saved = addReminder(task.time, what);
+      if (!saved) {
+        updateCard({ kind: "result", tone: "warn", text: t.result.reminderFailed });
+        say(t.result.reminderFailed);
+        return;
+      }
+      setReminders(loadReminders());
+      const text = `${t.result.reminderSet(t.when(new Date(saved.time), new Date()), saved.text)} ${t.result.reminderOpenOnly}`;
+      updateCard({ kind: "result", tone: "ok", text, showReminders: true });
+      say(text);
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
+      } catch {
+        /* notifications unavailable */
+      }
       return;
     }
-    opener.open(url);
-    // Honesty rule: announce the call only after the tel: link has been triggered.
-    addTurn({ role: "saathi", text: t.replies.callStarted(confirmCall.name) });
-  }, [addTurn, closeConfirm, confirmCall, t]);
+    const h = handoff(task, t);
+    if (!h) {
+      updateCard({ kind: "result", tone: "warn", text: t.result.cancelled });
+      say(t.result.cancelled);
+      return;
+    }
+    const { text, card } = openWithStatus(h.url, h.status);
+    updateCard(card.kind === "result" ? { ...card, saveOffer: h.saveOffer } : card);
+    say(text);
+  }, [closeConfirm, confirmTask, openWithStatus, say, t, updateCard]);
 
   const onConfirmNo = useCallback(() => {
     closeConfirm();
-    addTurn({ role: "saathi", text: t.replies.cancelled });
-  }, [addTurn, closeConfirm, t]);
+    updateCard({ kind: "result", tone: "info", text: t.result.cancelled });
+    say(t.result.cancelled);
+  }, [closeConfirm, say, t, updateCard]);
 
-  const onQuickAction = useCallback(
-    (key: ActionKey) => {
-      const now = new Date();
-      if (key === "call") apply({ kind: "clarify-contact", text: t.replies.whoToCall, options: contacts });
-      if (key === "time") apply({ kind: "say", text: `${t.replies.timeNow(now)} ${t.replies.dateToday(now)}` });
+  const onSave = useCallback(
+    (yes: boolean) => {
+      const offer = entry?.card.kind === "result" ? entry.card.saveOffer : undefined;
+      if (!offer || entry?.card.kind !== "result") return;
+      if (!yes) return updateCard({ ...entry.card, saveOffer: undefined });
+      const c = makeContact(offer.name, offer.phone, "");
+      setContacts((prev) => {
+        const next = [...prev, c];
+        saveContacts(next);
+        return next;
+      });
+      const text = t.result.saved(c.name);
+      updateCard({ kind: "result", tone: "ok", text });
+      say(text);
     },
-    [apply, contacts, t],
+    [entry, say, t, updateCard],
   );
 
-  const ctx = useMemo(() => ({ lang, t, setLang }), [lang, t, setLang]);
+  /* ------------------------------------------------------------- voice */
+  const onFinal = (text: string) => {
+    if (confirmTask) {
+      const intent = parseCommand(text, { contacts, now: new Date(), uiLang: lang }).result.intent;
+      if (intent === "confirm_yes") return onConfirmYes();
+      if (intent === "confirm_no") return onConfirmNo();
+      setHeardInDialog(text);
+      return;
+    }
+    handleText(text);
+  };
+  const onMicError = (err: MicError) => {
+    const text = t.mic[err];
+    if (confirmTask) return setHeardInDialog(text);
+    setMicError(true);
+    push(null, null, t.status.error, { kind: "result", tone: "warn", text });
+    say(text);
+  };
+  const rec = useRecognition({ lang, onFinal, onError: onMicError });
+  const toggleMic = () => {
+    if (rec.listening) return rec.stop();
+    speaker.cancel();
+    rec.start();
+  };
+
+  /* --------------------------------------------------------- reminders */
+  useEffect(() => {
+    const check = () => {
+      if (alert) return;
+      const due = dueReminders(reminders, new Date());
+      if (!due.length) return;
+      const ids = new Set(due.map((r) => r.id));
+      const next = reminders.map((r) => (ids.has(r.id) ? { ...r, fired: true } : r));
+      saveReminders(next);
+      setReminders(next);
+      setAlert(due[0]);
+      say(`${t.reminders.alertTitle}: ${due[0].text}`);
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("SunoSaathi", { body: due[0].text });
+      } catch {
+        /* notifications unavailable */
+      }
+    };
+    check();
+    const id = setInterval(check, REMINDER_CHECK_MS);
+    return () => clearInterval(id);
+  }, [alert, reminders, say, t]);
+
+  const removeReminder = useCallback((id: string) => {
+    setReminders((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      saveReminders(next);
+      return next;
+    });
+  }, []);
+
+  /* ------------------------------------------------ tiles and buttons */
+  const onStart = (key: Starter, label: string) => present(startFlow(key, ctx()), null, label);
+
+  const onShortcut = (key: Shortcut, label: string) => {
+    if (key === "status") {
+      return present({ kind: "open", understood: t.understood.whatsappStatus, url: whatsappHomeUrl(isMobileDevice()), status: t.result.whatsappStatus }, null, label);
+    }
+    const site = siteById(key)!;
+    const status = key === "reels" ? t.result.reels : key === "shorts" ? t.result.shorts : t.result.opened(site.name);
+    present({ kind: "open", understood: t.understood.site(site.name), url: site.url, status }, null, label);
+  };
+
+  const onBar = (key: BarKey, label: string) => {
+    if (key !== "home") return onStart(key, label);
+    speaker.cancel();
+    setPending(null);
+    setEntry((prev) => {
+      if (prev) setHistory((h) => [...h, prev].slice(-20));
+      return null;
+    });
+    window.scrollTo?.({ top: 0, behavior: "smooth" });
+    inputRef.current?.focus();
+  };
+
+  const onPickContact = (c: Contact) => {
+    const task = pending?.task;
+    const base: Task = task && task.type !== "emergency" && task.type !== "reminder" ? task : { type: "call" };
+    present(planTask({ ...base, to: { name: c.name, phone: c.phone, contactId: c.id } } as Task, ctx()), null, c.name);
+  };
+
+  const onQuick = (q: QuickOpen) => present({ kind: "open", understood: t.understood.youtube(null), url: q.url, status: q.status }, null, q.label);
+
+  const activity: Activity = rec.listening ? "listening" : confirmTask ? "waiting" : speaker.speaking ? "speaking" : micError ? "error" : "idle";
+  const confirm = confirmTask ? confirmCopy(confirmTask, t, new Date()) : null;
+  const langCtx = useMemo(() => ({ lang, t, setLang }), [lang, t, setLang]);
+  const pendingReminders = upcoming(reminders, new Date()).filter((r) => !r.fired);
 
   return (
-    <LangContext.Provider value={ctx}>
+    <LangContext.Provider value={langCtx}>
       <div ref={shellRef}>
         <a
           href="#main"
@@ -119,59 +337,92 @@ export default function App() {
         >
           {t.skipToMain}
         </a>
-        <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-6 px-4 pb-10 pt-6">
-          <header className="flex flex-col gap-5">
+        <div className="pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-5 px-4 pt-5">
+          <header className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <img src="/favicon.svg" alt="" className="h-12 w-12" />
+              <img src="/favicon.svg" alt="" className="h-11 w-11" />
               <div>
                 <h1 className="text-3xl font-bold tracking-tight">SunoSaathi</h1>
                 <p className="text-lg text-muted">{t.tagline}</p>
               </div>
             </div>
             <LanguageSwitcher />
+            <CapabilityStatus caps={caps} />
+            <SettingsBar
+              speechOn={speechOn}
+              captionsOnly={captionsOnly}
+              brightness={brightness}
+              reminderCount={pendingReminders.length}
+              onSpeech={(on) => {
+                setSpeechOn(on);
+                if (on) setCaptionsOnly(false);
+              }}
+              onCaptions={setCaptionsOnly}
+              onResetBrightness={() => setBrightness(1)}
+              onContacts={() => setContactsOpen(true)}
+              onReminders={() => present(remindersSummary(ctx()), null, t.settings.reminders)}
+            />
           </header>
 
-          <main id="main" className="flex flex-col gap-6">
-            <CapabilityStatus caps={caps} />
-
-            <section className="flex flex-col items-center gap-3 py-2" aria-label={t.micLabel}>
-              <button
-                type="button"
-                disabled
-                aria-describedby="mic-note"
-                className="flex h-36 w-36 items-center justify-center rounded-full bg-brand text-brand-ink shadow-lg ring-8 ring-brand/15 disabled:opacity-60"
-              >
-                <svg viewBox="0 0 24 24" className="h-14 w-14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <rect x="9" y="3" width="6" height="11" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-                </svg>
-                <span className="sr-only">{t.micLabel}</span>
-              </button>
-              <p id="mic-note" className="text-center text-base text-muted">
-                {t.micComing}
-              </p>
-            </section>
-
-            <Conversation turns={turns} onExample={handleText} onPickContact={(c) => apply({ kind: "confirm-call", contact: c })} />
+          <main id="main" className="flex flex-col gap-5">
+            <MicArea available={caps.recognition} listening={rec.listening} interim={rec.interim} activity={activity} onToggle={toggleMic} />
             <CommandBox ref={inputRef} onSubmit={handleText} />
-            <QuickActions enabled={ENABLED_ACTIONS} onAction={onQuickAction} />
+            <CommandPanel
+              entry={entry}
+              history={history}
+              reminders={pendingReminders}
+              onPickContact={onPickContact}
+              onExample={handleText}
+              onQuick={onQuick}
+              onSave={onSave}
+              onRemoveReminder={removeReminder}
+              formatWhen={(iso) => t.when(new Date(iso), new Date())}
+            />
+            <ActionTiles onStart={onStart} onShortcut={onShortcut} />
           </main>
 
-          <footer className="mt-auto border-t border-line pt-4 text-sm text-muted">{t.footerHonesty}</footer>
+          <footer className="border-t border-line pt-4 text-sm text-muted">{t.footerHonesty}</footer>
         </div>
+        <BottomBar onPress={onBar} />
       </div>
 
-      {confirmCall && (
+      {confirmTask && confirm && (
         <ConfirmDialog
-          title={t.confirm.callTitle(confirmCall.name)}
-          body={t.confirm.callBody}
-          detail={confirmCall.phone}
-          detailLabel={t.confirm.demoNumber}
-          badge={t.labels.opensApp}
+          title={confirm.title}
+          body={confirm.body}
+          details={confirm.details}
+          badge={confirmTask.type === "reminder" ? t.settings.reminders : t.labels.opensApp}
           onYes={onConfirmYes}
           onNo={onConfirmNo}
+          onVoice={caps.recognition ? toggleMic : undefined}
+          listening={rec.listening}
+          heard={rec.listening ? rec.interim : heardInDialog}
         />
       )}
+      {contactsOpen && (
+        <ContactsScreen
+          contacts={contacts}
+          onAdd={(c) =>
+            setContacts((prev) => {
+              const next = [...prev, c];
+              saveContacts(next);
+              return next;
+            })
+          }
+          onRemove={(id) =>
+            setContacts((prev) => {
+              const next = prev.filter((c) => c.id !== id);
+              saveContacts(next);
+              return next;
+            })
+          }
+          onClose={() => {
+            setContactsOpen(false);
+            requestAnimationFrame(() => inputRef.current?.focus());
+          }}
+        />
+      )}
+      {alert && <ReminderAlert reminder={alert} onDismiss={() => setAlert(null)} />}
     </LangContext.Provider>
   );
 }

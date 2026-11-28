@@ -1,201 +1,531 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import App from "./App";
 import { opener } from "./actions/opener";
 
-let openSpy: ReturnType<typeof vi.spyOn>;
+let openSpy: ReturnType<typeof vi.fn<(url: string) => boolean>>;
 beforeEach(() => {
-  openSpy = vi.spyOn(opener, "open").mockImplementation(() => {});
+  openSpy = vi.fn<(url: string) => boolean>(() => true);
+  vi.spyOn(opener, "open").mockImplementation(openSpy);
 });
-afterEach(() => openSpy.mockRestore());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  document.documentElement.style.filter = "";
+});
 
+const box = () => screen.getByLabelText(/^(Yahan likhiye|यहाँ लिखें|Type here)$/);
 const type = (text: string) => {
-  fireEvent.change(screen.getByLabelText(/Yahan likhiye|यहाँ लिखें|Type here/), { target: { value: text } });
-  fireEvent.submit(screen.getByLabelText(/Yahan likhiye|यहाँ लिखें|Type here/).closest("form")!);
+  fireEvent.change(box(), { target: { value: text } });
+  fireEvent.submit(box().closest("form")!);
 };
-const log = () => screen.getByTestId("conversation");
+const card = () => screen.getByTestId("action-text");
+const dialog = () => screen.getByRole("alertdialog");
+const yes = () => fireEvent.click(within(dialog()).getByRole("button", { name: /^(Haan|हाँ|Yes)$/ }));
+const no = () => fireEvent.click(within(dialog()).getByRole("button", { name: /^(Nahi|नहीं|No)$/ }));
+const tiles = () => within(screen.getByRole("region", { name: /Kaam chuniye|काम चुनें|Choose a task/ }));
+const bar = () => within(screen.getByRole("navigation"));
+const FORBIDDEN = /\bsent\b|bhej diya|भेज दिया|call ho gaya|call lag gaya|कॉल हो गया/i;
 
-describe("home screen", () => {
-  it("renders SunoSaathi with the Hinglish default", () => {
+describe("main screen", () => {
+  it("has the name, Hinglish default and an honest Limited status", () => {
     render(<App />);
     expect(screen.getByRole("heading", { level: 1, name: "SunoSaathi" })).toBeInTheDocument();
     expect(screen.getByText("Aap bolo, phone samjhe")).toBeInTheDocument();
-  });
-
-  it("shows Limited honestly when speech APIs are missing (jsdom has none)", () => {
-    render(<App />);
     expect(screen.getByTestId("capability-status")).toHaveTextContent("Limited");
   });
 
-  it("switches language, updates <html lang>, and remembers the choice", () => {
+  it("offers exactly three languages, remembers the choice and sets <html lang>", () => {
     const { unmount } = render(<App />);
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
     fireEvent.click(screen.getByLabelText("हिंदी"));
-    expect(screen.getByText("आप बोलो, फ़ोन समझे")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("hi");
     unmount();
     render(<App />);
     expect(screen.getByText("आप बोलो, फ़ोन समझे")).toBeInTheDocument();
   });
 
-  it("offers exactly three languages", () => {
+  it("has 8 labelled tiles, 4 shortcuts and a 4-button bottom bar", () => {
     render(<App />);
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    for (const name of ["Call", "WhatsApp", "YouTube", "Google", "Raasta (Maps)", "Reminder", "Emergency 112", "SMS"]) {
+      expect(tiles().getAllByRole("button", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}$`) }).length).toBeGreaterThan(0);
+    }
+    for (const name of ["Instagram", "Reels", "Shorts", "WhatsApp Status"]) expect(tiles().getByRole("button", { name })).toBeInTheDocument();
+    expect(bar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Call", "WhatsApp", "YouTube", "Home"]);
+  });
+
+  it("the mic is disabled and says why when recognition is unavailable", () => {
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Bolne ke liye dabaiye" })).toBeDisabled();
+    expect(screen.getByText(/mic kaam nahi karta \(Limited\)/)).toBeInTheDocument();
   });
 });
 
-describe("flagship: 'Mere bete Rahul ko call lagao' -> confirm -> dialler", () => {
-  it("Haan opens tel: and only then says the call is starting", () => {
+describe("calls", () => {
+  it("saved contact: You said / I understood / confirm / dialler, honest wording", () => {
     render(<App />);
     type("Mere bete Rahul ko call lagao");
-
-    const dialog = screen.getByRole("alertdialog");
-    expect(within(dialog).getByRole("heading")).toHaveTextContent("Rahul ko call karein?");
-    expect(within(dialog).getByText("+919800000001")).toBeInTheDocument();
+    expect(screen.getByTestId("you-said")).toHaveTextContent("Mere bete Rahul ko call lagao");
+    expect(screen.getByTestId("understood")).toHaveTextContent("Rahul ko call");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rahul ko call karein?");
+    expect(within(dialog()).getByText("+91 98000 00001")).toBeInTheDocument();
     expect(openSpy).not.toHaveBeenCalled();
-    expect(log()).not.toHaveTextContent("call shuru kar raha hoon");
-    expect(within(dialog).getByRole("button", { name: "Haan" })).toHaveFocus();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Haan" }));
+    yes();
     expect(openSpy).toHaveBeenCalledWith("tel:+919800000001");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(log()).toHaveTextContent("Rahul ko call shuru kar raha hoon.");
+    expect(card()).toHaveTextContent("Dialler khul gaya hai — Rahul. Wahan call button dabaiye.");
+    expect(card().textContent).not.toMatch(FORBIDDEN);
   });
 
-  it("Nahi cancels and opens nothing", () => {
-    render(<App />);
-    type("Mere bete Rahul ko call lagao");
-    fireEvent.click(screen.getByRole("button", { name: "Nahi" }));
-    expect(openSpy).not.toHaveBeenCalled();
-    expect(log()).toHaveTextContent("Theek hai, kuch nahi kiya.");
-  });
-
-  it("keyboard: Y confirms, Esc cancels", () => {
+  it("Nahi and Esc cancel; Y confirms", () => {
     render(<App />);
     type("Rahul ko call karo");
-    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    no();
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(card()).toHaveTextContent("Theek hai, kuch nahi kiya.");
+    type("Rahul ko call karo");
+    fireEvent.keyDown(dialog(), { key: "Escape" });
     expect(openSpy).not.toHaveBeenCalled();
     type("Rahul ko call karo");
-    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "y" });
+    fireEvent.keyDown(dialog(), { key: "y" });
     expect(openSpy).toHaveBeenCalledWith("tel:+919800000001");
   });
 
-  it("works in Hindi and English with replies in the chosen language", () => {
+  it("works in Hindi and English", () => {
     render(<App />);
     fireEvent.click(screen.getByLabelText("हिंदी"));
     type("मेरे बेटे राहुल को कॉल लगाओ");
-    fireEvent.click(screen.getByRole("button", { name: "हाँ" }));
-    expect(log()).toHaveTextContent("Rahul को कॉल शुरू कर रहा हूँ।");
-
+    yes();
+    expect(card()).toHaveTextContent("डायलर खुल गया है — Rahul।");
     fireEvent.click(screen.getByLabelText("English"));
     type("Call my son Rahul");
-    expect(screen.getByRole("heading", { name: "Call Rahul?" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
-    expect(log()).toHaveTextContent("Starting the call to Rahul.");
-    expect(openSpy).toHaveBeenCalledTimes(2);
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Call Rahul?");
+    yes();
+    expect(card()).toHaveTextContent("The dialler is open — Rahul.");
   });
 
-  it("the rest of the page is inert while confirming", () => {
-    const { container } = render(<App />);
-    type("Rahul ko call karo");
-    expect(container.querySelector("[inert]")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Nahi" }));
-    expect(container.querySelector("[inert]")).toBeNull();
-  });
-});
-
-describe("misheard or missing name: ask once", () => {
-  it("unknown name -> question with contact buttons -> pick -> confirm", () => {
+  it("unsaved name: asks for the number, confirms, dials, offers to save, then remembers", () => {
     render(<App />);
     type("Rohit ko call karo");
-    expect(log()).toHaveTextContent("“Rohit” naam ka contact nahi mila.");
+    expect(card()).toHaveTextContent("Rohit aapke saved contacts mein nahi hai. Rohit ka number bataiye.");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    fireEvent.click(within(log()).getByRole("button", { name: "Sunita" }));
-    expect(screen.getByRole("heading", { name: "Sunita ko call karein?" })).toBeInTheDocument();
+    type("98765 43210");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rohit ko call karein?");
+    expect(within(dialog()).getByText("+91 98765 43210")).toBeInTheDocument();
+    yes();
+    expect(openSpy).toHaveBeenCalledWith("tel:+919876543210");
+    expect(screen.getByText("Kya yeh number “Rohit” naam se save karein?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Haan, save karo" }));
+    expect(card()).toHaveTextContent("Rohit save ho gaya (sirf is browser mein).");
+    type("Rohit ko call karo");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rohit ko call karein?");
   });
 
-  it("typed answer to the question resolves the contact", () => {
-    render(<App />);
-    type("call lagao");
-    expect(log()).toHaveTextContent("Kisko call karna hai?");
-    type("राहुल");
-    expect(screen.getByRole("heading", { name: "Rahul ko call karein?" })).toBeInTheDocument();
-  });
-
-  it("weak match asks 'did you mean' and 'haan' accepts", () => {
-    render(<App />);
-    type("Sunil ko call karo");
-    expect(log()).toHaveTextContent("Kya aap Sunita ko call karna chahte hain?");
-    type("haan");
-    expect(screen.getByRole("heading", { name: "Sunita ko call karein?" })).toBeInTheDocument();
-  });
-
-  it("second failure gives up honestly and does nothing", () => {
+  it("an invalid number is asked again once, then it gives up and does nothing", () => {
     render(<App />);
     type("Rohit ko call karo");
-    type("Mohan");
-    expect(log()).toHaveTextContent("yeh naam contacts mein nahi mila. Kuch nahi kiya.");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    type("12345");
+    expect(card()).toHaveTextContent("Yeh number sahi nahi laga.");
+    type("abc");
+    expect(card()).toHaveTextContent("Maaf kijiye, samajh nahi paya. Kuch nahi kiya.");
     expect(openSpy).not.toHaveBeenCalled();
   });
+
+  it("strict matching: 'Shaurya' never becomes Doctor Sharma", () => {
+    render(<App />);
+    type("Shaurya ko call karo");
+    expect(card()).toHaveTextContent("Shaurya ka number bataiye.");
+    expect(screen.queryByText(/Doctor Sharma ko call/)).not.toBeInTheDocument();
+  });
+
+  it("near miss asks 'did you mean' once; 'haan' accepts", () => {
+    render(<App />);
+    type("Rahil ko call karo");
+    expect(card()).toHaveTextContent("Kya aapka matlab Rahul hai?");
+    type("haan");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rahul ko call karein?");
+  });
+
+  it("Call tile asks who; picking a contact confirms; a number by typing works too", () => {
+    render(<App />);
+    fireEvent.click(tiles().getByRole("button", { name: "Call" }));
+    expect(card()).toHaveTextContent("Kisko call karna hai?");
+    fireEvent.click(within(screen.getByTestId("action-card")).getByRole("button", { name: "Sunita" }));
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Sunita ko call karein?");
+    no();
+    fireEvent.click(bar().getByRole("button", { name: "Call" }));
+    type("nau aath saat chhe paanch chaar teen do ek zero");
+    expect(within(dialog()).getByText("+91 98765 43210")).toBeInTheDocument();
+  });
+
+  it("call by number in one sentence", () => {
+    render(<App />);
+    type("9876543210 par call karo");
+    yes();
+    expect(openSpy).toHaveBeenCalledWith("tel:+919876543210");
+  });
 });
 
-describe("other acceptance phrases by typing", () => {
+describe("messages and emergency (always confirmed)", () => {
+  it("WhatsApp: shows recipient and message, opens wa.me, never says sent", () => {
+    render(<App />);
+    type("Rahul ko message bhejo ki main ghar pahunch gaya hoon");
+    expect(within(dialog()).getByText("main ghar pahunch gaya hoon")).toBeInTheDocument();
+    expect(openSpy).not.toHaveBeenCalled();
+    yes();
+    expect(openSpy).toHaveBeenCalledWith("https://wa.me/919800000001?text=main%20ghar%20pahunch%20gaya%20hoon");
+    expect(card()).toHaveTextContent("WhatsApp khul gaya hai, wahan Send dabayein.");
+    expect(card().textContent).not.toMatch(FORBIDDEN);
+  });
+
+  it("WhatsApp without text asks for the message", () => {
+    render(<App />);
+    type("Rahul ko message bhejo");
+    expect(card()).toHaveTextContent("Rahul ko kya message bhejna hai?");
+    type("call me later");
+    expect(within(dialog()).getByText("call me later")).toBeInTheDocument();
+  });
+
+  it("SMS opens sms: with the body after confirmation", () => {
+    render(<App />);
+    type("Rahul ko SMS bhejo ki main late hoon");
+    yes();
+    expect(openSpy).toHaveBeenCalledWith("sms:+919800000001?body=main%20late%20hoon");
+    expect(card()).toHaveTextContent("Messages app khul gaya hai, wahan Send dabayein.");
+  });
+
+  it("SMS tile walks through who and what", () => {
+    render(<App />);
+    fireEvent.click(tiles().getByRole("button", { name: "SMS" }));
+    type("Rahul");
+    type("Khaana kha liya?");
+    yes();
+    expect(openSpy).toHaveBeenCalledWith("sms:+919800000001?body=Khaana%20kha%20liya%3F");
+  });
+
+  it("Emergency 112: tile and voice both confirm, then open the dialler with 112", () => {
+    render(<App />);
+    fireEvent.click(tiles().getByRole("button", { name: "Emergency 112" }));
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("112 par emergency call karein?");
+    no();
+    expect(openSpy).not.toHaveBeenCalled();
+    type("Police bulao");
+    yes();
+    expect(openSpy).toHaveBeenCalledWith("tel:112");
+    expect(card()).toHaveTextContent("Dialler 112 ke saath khul gaya hai.");
+  });
+});
+
+describe("opening sites and searches (no confirmation)", () => {
+  it.each([
+    ["YouTube kholo", "https://www.youtube.com/", "YouTube khul gaya hai."],
+    ["Shorts kholo", "https://www.youtube.com/shorts", "YouTube Shorts khul gaya hai."],
+    ["Insta kholo", "https://www.instagram.com/", "Instagram khul gaya hai."],
+    ["Reel kholo", "https://www.instagram.com/reels/", "Instagram ka Reels page khul gaya hai."],
+    ["WhatsApp status kholo", "https://web.whatsapp.com/", "WhatsApp khul gaya hai. Neeche Status tab dabayiye."],
+    ["Gmail kholo", "https://mail.google.com/", "Gmail khul gaya hai."],
+    ["YouTube par Hanuman Chalisa chalao", "https://www.youtube.com/results?search_query=Hanuman%20Chalisa", "YouTube par “Hanuman Chalisa” khul gaya hai."],
+    ["Google par weather search karo", "https://www.google.com/search?q=weather", "Google par “weather” khul gaya hai."],
+    ["Gwalior station ka raasta", "https://www.google.com/maps/dir/?api=1&destination=Gwalior%20station", "Google Maps par Gwalior station ka raasta khul gaya hai."],
+    ["Wikipedia kholo", "https://www.google.com/search?q=Wikipedia", "“Wikipedia” ki website pakki nahi pata, isliye Google par search khola hai."],
+    ["Aaj ka mausam kaisa hai?", "https://www.google.com/search?q=Aaj%20ka%20mausam%20kaisa", "Main iska jawab khud nahi banaunga."],
+  ])("%s", (text, url, status) => {
+    render(<App />);
+    type(text);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(openSpy).toHaveBeenCalledWith(url);
+    expect(card()).toHaveTextContent(status);
+  });
+
+  it("when the browser blocks the tab, it says so and offers a button", () => {
+    openSpy.mockReturnValue(false);
+    render(<App />);
+    type("YouTube kholo");
+    expect(card()).toHaveTextContent("Browser ne naya tab rok diya.");
+    expect(screen.getByRole("link", { name: "Yahan dabakar kholiye" })).toHaveAttribute("href", "https://www.youtube.com/");
+  });
+
+  it("YouTube, Google and Maps tiles ask, then open", () => {
+    render(<App />);
+    fireEvent.click(tiles().getByRole("button", { name: "YouTube" }));
+    expect(card()).toHaveTextContent("YouTube par kya chalana hai?");
+    type("Kishore Kumar ke gaane");
+    expect(openSpy).toHaveBeenLastCalledWith("https://www.youtube.com/results?search_query=Kishore%20Kumar%20ke%20gaane");
+    fireEvent.click(tiles().getByRole("button", { name: "Google" }));
+    type("aaj ka cricket score");
+    expect(openSpy).toHaveBeenLastCalledWith("https://www.google.com/search?q=aaj%20ka%20cricket%20score");
+    fireEvent.click(tiles().getByRole("button", { name: "Raasta (Maps)" }));
+    type("AIIMS Delhi");
+    expect(openSpy).toHaveBeenLastCalledWith("https://www.google.com/maps/dir/?api=1&destination=AIIMS%20Delhi");
+  });
+
+  it("YouTube tile quick button opens YouTube home", () => {
+    render(<App />);
+    fireEvent.click(bar().getByRole("button", { name: "YouTube" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bas YouTube kholo" }));
+    expect(openSpy).toHaveBeenCalledWith("https://www.youtube.com/");
+  });
+
+  it.each([
+    ["Instagram", "https://www.instagram.com/"],
+    ["Reels", "https://www.instagram.com/reels/"],
+    ["Shorts", "https://www.youtube.com/shorts"],
+    ["WhatsApp Status", "https://web.whatsapp.com/"],
+  ])("shortcut %s", (name, url) => {
+    render(<App />);
+    fireEvent.click(tiles().getByRole("button", { name }));
+    expect(openSpy).toHaveBeenCalledWith(url);
+  });
+});
+
+describe("reminders", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 28, 15, 0));
+  });
+
+  it("confirm, save, read back, then list", () => {
+    render(<App />);
+    type("Kal subah 7 baje dawa ki yaad dilana");
+    expect(within(dialog()).getByText("kal subah 7:00 baje")).toBeInTheDocument();
+    expect(within(dialog()).getByText("dawa")).toBeInTheDocument();
+    yes();
+    expect(card()).toHaveTextContent("Reminder set: kal subah 7:00 baje — dawa. Yaad tabhi dilaunga jab SunoSaathi khula ho.");
+    expect(JSON.parse(localStorage.getItem("sunosaathi:reminders")!)).toHaveLength(1);
+    type("Mere reminders dikhao");
+    expect(card()).toHaveTextContent("Aapke 1 reminder hain: kal subah 7:00 baje — dawa");
+  });
+
+  it("Reminder tile asks when", () => {
+    render(<App />);
+    fireEvent.click(tiles().getByRole("button", { name: "Reminder" }));
+    expect(card()).toHaveTextContent("Kab yaad dilaun?");
+    type("shaam 6 baje BP ki dawa");
+    expect(within(dialog()).getByText("aaj shaam 6:00 baje")).toBeInTheDocument();
+  });
+
+  it("a due reminder shows a full-screen visual alert", () => {
+    localStorage.setItem(
+      "sunosaathi:reminders",
+      JSON.stringify([{ id: "r1", time: new Date(2026, 10, 28, 14, 59).toISOString(), text: "दवा लेनी है", fired: false }]),
+    );
+    render(<App />);
+    const alert = screen.getByRole("alertdialog");
+    expect(alert).toHaveTextContent("दवा लेनी है");
+    fireEvent.click(within(alert).getByRole("button", { name: "Theek hai" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("sunosaathi:reminders")!)[0].fired).toBe(true);
+  });
+});
+
+describe("built-in answers, help, unknown", () => {
   it("time and date are answered locally", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 28, 15, 5));
     render(<App />);
     type("Abhi kitna time hua hai?");
-    expect(log()).toHaveTextContent("Abhi dopahar 3:05 baje hain.");
-    type("Aaj ka din kya hai?");
-    expect(log()).toHaveTextContent("Aaj Shanivaar, 28 November 2026 hai.");
-    vi.useRealTimers();
-  });
-
-  it.each([
-    ["Rahul ko message bhejo ki main ghar pahunch gaya hoon", "Rahul ko WhatsApp message — “main ghar pahunch gaya hoon”"],
-    ["WhatsApp kholo", "WhatsApp kholna"],
-    ["YouTube par Hanuman Chalisa chalao", "YouTube par “Hanuman Chalisa”"],
-    ["Google par weather search karo", "Google par “weather” search"],
-    ["Mujhe bolkar nahi, screen par jawab do", "captions mode"],
-  ])("%s -> understood, nothing opened yet", (text, summary) => {
-    render(<App />);
-    type(text);
-    expect(log()).toHaveTextContent(summary);
-    expect(log()).toHaveTextContent("Yeh kaam agle step mein judega.");
+    expect(card()).toHaveTextContent("Abhi dopahar 3:05 baje hain.");
+    type("Aaj kaunsa din hai?");
+    expect(card()).toHaveTextContent("Aaj Shanivaar, 28 November 2026 hai.");
     expect(openSpy).not.toHaveBeenCalled();
   });
 
-  it("reminder shows the parsed time", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 28, 15, 0));
+  it("'what can you do' lists abilities with tappable examples", () => {
     render(<App />);
-    type("Kal subah 7 baje dawa ki yaad dilana");
-    expect(log()).toHaveTextContent("kal subah 7:00 baje — dawa");
-    vi.useRealTimers();
+    type("Tum kya kar sakte ho?");
+    expect(card()).toHaveTextContent("Main call, WhatsApp, SMS aur 112");
+    expect(within(screen.getByTestId("action-card")).getAllByRole("button")).toHaveLength(3);
   });
 
-  it("unknown command offers three example phrases that work when tapped", () => {
+  it("unknown command offers three examples that work when tapped", () => {
     render(<App />);
     type("asdf qwerty");
-    expect(log()).toHaveTextContent("main samjha nahi");
-    const examples = within(log()).getAllByRole("button");
+    expect(card()).toHaveTextContent("Maaf kijiye, main samjha nahi.");
+    const examples = within(screen.getByTestId("action-card")).getAllByRole("button");
     expect(examples).toHaveLength(3);
     fireEvent.click(examples[0]);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });
 
-describe("quick actions", () => {
-  it("Call asks who, then confirms", () => {
+describe("modes", () => {
+  it("dim mode changes only the app and says so honestly", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /Call karein/ }));
-    fireEvent.click(within(log()).getByRole("button", { name: "Doctor Sharma" }));
-    expect(screen.getByRole("heading", { name: "Doctor Sharma ko call karein?" })).toBeInTheDocument();
+    type("Brightness kam karo");
+    expect(card()).toHaveTextContent("App ki screen dim ki hai. Phone ki brightness ke liye Settings kholiye.");
+    expect(document.documentElement.style.filter).toBe("brightness(0.8)");
+    type("Brightness badhao");
+    expect(document.documentElement.style.filter).toBe("");
   });
 
-  it("unbuilt actions are disabled and labelled", () => {
+  it("'bolkar nahi, screen par jawab do' turns on captions-only", () => {
     render(<App />);
-    expect(screen.getByRole("button", { name: /YouTube/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /YouTube/ })).toHaveTextContent("Jald aa raha hai");
+    type("Mujhe bolkar nahi, screen par jawab do");
+    expect(screen.getByRole("switch", { name: /Sirf captions/ })).toHaveAttribute("aria-checked", "true");
+    expect(card()).toHaveTextContent("Ab jawab sirf screen par dikhenge.");
+  });
+
+  it("history keeps earlier commands; Home clears the view", () => {
+    render(<App />);
+    type("Abhi kitna time hua hai?");
+    type("YouTube kholo");
+    expect(screen.getByText("Pichhle commands (1)")).toBeInTheDocument();
+    fireEvent.click(bar().getByRole("button", { name: "Home" }));
+    expect(screen.queryByTestId("action-card")).not.toBeInTheDocument();
+    expect(screen.getByText("Pichhle commands (2)")).toBeInTheDocument();
+  });
+});
+
+describe("contacts screen", () => {
+  it("lists demo contacts as Demo, adds a contact with a nickname, and the nickname works", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Contacts/ }));
+    const d = within(screen.getByRole("dialog"));
+    expect(d.getAllByText("Demo")).toHaveLength(3);
+    expect(d.getByText(/phone ke contacts nahi padh sakta/)).toBeInTheDocument();
+    fireEvent.change(d.getByLabelText("Naam"), { target: { value: "Maa" } });
+    fireEvent.change(d.getByLabelText("Mobile number"), { target: { value: "12345" } });
+    fireEvent.click(d.getByRole("button", { name: "Save karein" }));
+    expect(d.getByRole("alert")).toHaveTextContent("10 ankon ka sahi mobile number likhiye.");
+    fireEvent.change(d.getByLabelText("Mobile number"), { target: { value: "98765 00000" } });
+    fireEvent.change(d.getByLabelText(/Pyaar ka naam/), { target: { value: "mummy, maa ji" } });
+    fireEvent.click(d.getByRole("button", { name: "Save karein" }));
+    fireEvent.click(d.getByRole("button", { name: "Band karein" }));
+    type("Mummy ko call karo");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Maa ko call karein?");
+  });
+});
+
+/* ------------------------------------------------------------ speech mocks */
+
+class FakeUtterance {
+  text: string;
+  voice: unknown = null;
+  lang = "";
+  rate = 1;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+function installSynth() {
+  const voices = [
+    { name: "Rishi", lang: "en-IN", localService: true, default: false, voiceURI: "Rishi" },
+    { name: "Lekha", lang: "hi-IN", localService: true, default: false, voiceURI: "Lekha" },
+  ];
+  const synth = { speak: vi.fn(), cancel: vi.fn(), getVoices: () => voices, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
+  vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+  return synth;
+}
+
+class FakeRecognition {
+  static last: FakeRecognition | null = null;
+  lang = "";
+  interimResults = false;
+  continuous = false;
+  maxAlternatives = 1;
+  onresult: ((e: unknown) => void) | null = null;
+  onerror: ((e: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  start() {
+    FakeRecognition.last = this;
+  }
+  stop() {
+    this.onend?.();
+  }
+  abort() {
+    this.onend?.();
+  }
+  say(text: string) {
+    act(() => {
+      this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text } }] });
+      this.onend?.();
+    });
+  }
+}
+
+describe("talking back (text-to-speech)", () => {
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).speechSynthesis;
+    vi.unstubAllGlobals();
+  });
+
+  it("speaks the reply in the selected language with an Indian-English voice for Hinglish, and also shows it", () => {
+    const synth = installSynth();
+    render(<App />);
+    type("Abhi kitna time hua hai?");
+    const u = synth.speak.mock.calls.at(-1)![0] as FakeUtterance;
+    expect(u.text).toMatch(/^Abhi .* hain\.$/);
+    expect(u.lang).toBe("en-IN");
+    expect(card()).toHaveTextContent(u.text);
+  });
+
+  it("Hindi replies use the Hindi voice", () => {
+    const synth = installSynth();
+    render(<App />);
+    fireEvent.click(screen.getByLabelText("हिंदी"));
+    type("अभी कितना टाइम हुआ है?");
+    expect((synth.speak.mock.calls.at(-1)![0] as FakeUtterance).lang).toBe("hi-IN");
+  });
+
+  it("captions-only and the speech switch silence it", () => {
+    const synth = installSynth();
+    render(<App />);
+    fireEvent.click(screen.getByRole("switch", { name: /Sirf captions/ }));
+    synth.speak.mockClear();
+    type("Abhi kitna time hua hai?");
+    expect(synth.speak).not.toHaveBeenCalled();
+    expect(card()).toHaveTextContent(/^Abhi/);
+  });
+});
+
+describe("voice input (mocked recognition)", () => {
+  beforeEach(() => {
+    FakeRecognition.last = null;
+    vi.stubGlobal("webkitSpeechRecognition", FakeRecognition);
+    (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRecognition;
+  });
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+    vi.unstubAllGlobals();
+  });
+
+  it("hands-free: speak the command, then 'haan' by voice -> dialler", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
+    expect(FakeRecognition.last!.lang).toBe("hi-IN");
+    FakeRecognition.last!.say("Mere bete Rahul ko call lagao");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rahul ko call karein?");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Bolkar jawab dein" }));
+    FakeRecognition.last!.say("haan");
+    expect(openSpy).toHaveBeenCalledWith("tel:+919800000001");
+  });
+
+  it("number by voice after 'Number bataiye'", () => {
+    render(<App />);
+    type("Rohit ko call karo");
+    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
+    FakeRecognition.last!.say("98765 43210");
+    expect(within(dialog()).getByText("+91 98765 43210")).toBeInTheDocument();
+  });
+
+  it("mic denied says so and points to typing", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
+    act(() => FakeRecognition.last!.onerror?.({ error: "not-allowed" }));
+    expect(card()).toHaveTextContent("Mic ki permission nahi mili.");
+  });
+
+  it("8 seconds of silence stops listening and says so", () => {
+    vi.useFakeTimers();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(card()).toHaveTextContent("Kuch sunai nahi diya.");
   });
 });

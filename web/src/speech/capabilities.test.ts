@@ -37,12 +37,17 @@ describe("probeCapabilities", () => {
   });
 
   it("is Limited without a voice for the language", () => {
-    const caps = probeCapabilities("hinglish", [voice("Samantha", "en-US")], fakeWindow({ recognition: true, synthesis: true }));
+    const caps = probeCapabilities("hi", [voice("Samantha", "en-US")], fakeWindow({ recognition: true, synthesis: true }));
     expect(caps.voiceForLang).toBe(false);
     expect(caps.limited).toBe(true);
   });
 
-  it("Hinglish uses the Hindi voice", () => {
+  it("Hinglish prefers the Indian-English voice", () => {
+    const caps = probeCapabilities("hinglish", [voice("Lekha", "hi-IN"), voice("Rishi", "en-IN")], fakeWindow({ recognition: true, synthesis: true }));
+    expect(caps.voiceName).toBe("Rishi");
+  });
+
+  it("Hinglish falls back to a Hindi voice", () => {
     const caps = probeCapabilities("hinglish", [voice("Lekha", "hi-IN")], fakeWindow({ recognition: true, synthesis: true }));
     expect(caps.limited).toBe(false);
     expect(caps.voiceName).toBe("Lekha");

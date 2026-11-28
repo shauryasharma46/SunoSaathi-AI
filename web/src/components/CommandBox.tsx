@@ -22,7 +22,7 @@ export const CommandBox = forwardRef<HTMLInputElement, Props>(function CommandBo
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
       <label htmlFor="command" className="text-lg font-semibold">
-        {t.typeHere}
+        {t.input.label}
       </label>
       <div className="flex gap-2">
         <input
@@ -32,13 +32,13 @@ export const CommandBox = forwardRef<HTMLInputElement, Props>(function CommandBo
           value={value}
           onChange={(e) => setValue(e.target.value)}
           maxLength={MAX_INPUT_LENGTH}
-          placeholder={t.typePlaceholder}
+          placeholder={t.input.placeholder}
           autoComplete="off"
           enterKeyHint="send"
           className="min-h-[3.5rem] min-w-0 flex-1 rounded-2xl bg-surface px-4 text-lg ring-1 ring-line placeholder:text-muted"
         />
         <button type="submit" className="min-h-[3.5rem] rounded-2xl bg-brand px-5 text-lg font-semibold text-brand-ink">
-          {t.send}
+          {t.input.send}
         </button>
       </div>
     </form>

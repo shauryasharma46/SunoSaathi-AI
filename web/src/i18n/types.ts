@@ -1,15 +1,26 @@
 /**
  * Exactly three languages are in scope. Adding a language means adding a
- * code here, a strings file, and a speech-locale entry; nothing else changes.
+ * code here, a strings file, and locale entries; nothing else changes.
  */
 export const LANGUAGES = ["hi", "en", "hinglish"] as const;
 export type Lang = (typeof LANGUAGES)[number];
 
-/** Recognition / synthesis locale per UI language. Hinglish has no locale of its own. */
+/** Speech recognition locale. Hinglish has no locale; hi-IN handles code-mixed speech best. */
 export const SPEECH_LOCALE: Record<Lang, "hi-IN" | "en-IN"> = {
   hi: "hi-IN",
   en: "en-IN",
   hinglish: "hi-IN",
+};
+
+/**
+ * Voice for spoken replies. Hinglish replies are Roman text; Hindi voices
+ * read Roman badly, Indian-English voices read it understandably.
+ * Falls back to hi-IN if no en-IN voice exists.
+ */
+export const VOICE_LOCALE: Record<Lang, "hi-IN" | "en-IN"> = {
+  hi: "hi-IN",
+  en: "en-IN",
+  hinglish: "en-IN",
 };
 
 /** <html lang> value per UI language. Hinglish is Hindi written in Roman script. */
@@ -26,73 +37,204 @@ export interface Strings {
   tagline: string;
   chooseLanguage: string;
   skipToMain: string;
-  statusReady: string;
-  statusLimited: string;
-  limitedReasonNoRecognition: string;
-  limitedReasonNoVoice: string;
-  fullVoice: string;
-  micLabel: string;
-  micComing: string;
-  typeHere: string;
-  typePlaceholder: string;
-  send: string;
-  quickActions: string;
-  comingNext: string;
-  actions: {
-    call: string;
-    whatsapp: string;
-    reminder: string;
-    time: string;
-    youtube: string;
-    search: string;
-  };
   footerHonesty: string;
 
-  conversation: {
-    title: string;
-    you: string;
-    saathi: string;
-    empty: string;
+  status: {
+    ready: string;
+    limited: string;
+    noRecognition: string;
+    noVoice: string;
+    fullVoice: string;
+    idle: string;
+    listening: string;
+    speaking: string;
+    waiting: string;
+    error: string;
   };
 
-  labels: {
-    working: string;
-    opensApp: string;
-    demoOnly: string;
+  mic: {
+    start: string;
+    stop: string;
+    heard: string;
+    denied: string;
+    noSpeech: string;
+    noMic: string;
+    network: string;
+    failed: string;
+    unavailable: string;
+    answerByVoice: string;
+  };
+
+  input: { label: string; placeholder: string; send: string };
+
+  settings: {
+    speech: string;
+    on: string;
+    off: string;
+    captionsOnly: string;
+    screen: (percent: number) => string;
+    resetScreen: string;
+    contacts: string;
+    reminders: string;
+  };
+
+  panel: {
+    youSaid: string;
+    youPressed: string;
+    understood: string;
+    idleHint: string;
+    history: (n: number) => string;
+    waitingConfirm: string;
+    openLink: string;
+  };
+
+  tiles: {
+    title: string;
+    call: string;
+    whatsapp: string;
+    youtube: string;
+    google: string;
+    maps: string;
+    reminder: string;
+    emergency: string;
+    sms: string;
+    shortcuts: string;
+    instagram: string;
+    reels: string;
+    shorts: string;
+    status: string;
+  };
+
+  bar: { label: string; call: string; whatsapp: string; youtube: string; home: string };
+
+  labels: { opensApp: string; demo: string };
+
+  /** "I understood" — plain words. */
+  understood: {
+    call: (name: string) => string;
+    whatsapp: (name: string) => string;
+    sms: (name: string) => string;
+    emergency: string;
+    reminder: string;
+    youtube: (query: string | null) => string;
+    google: (query: string) => string;
+    question: string;
+    maps: (place: string | null) => string;
+    site: (name: string) => string;
+    whatsappOpen: string;
+    whatsappStatus: string;
+    time: string;
+    date: string;
+    reminders: string;
+    help: string;
+    captions: string;
+    voice: string;
+    dim: string;
+    bright: string;
+    answer: string;
+    unknown: string;
+  };
+
+  ask: {
+    whoCall: string;
+    whoMessage: string;
+    notSaved: (name: string) => string;
+    numberFor: (name: string) => string;
+    badNumber: string;
+    didYouMean: (name: string) => string;
+    message: (name: string) => string;
+    time: string;
+    badTime: string;
+    youtube: string;
+    youtubeHome: string;
+    google: string;
+    maps: string;
   };
 
   confirm: {
-    callTitle: (name: string) => string;
+    call: (name: string) => string;
+    whatsapp: (name: string) => string;
+    sms: (name: string) => string;
+    emergency: string;
+    reminder: string;
     callBody: string;
-    demoNumber: string;
+    whatsappBody: string;
+    smsBody: string;
+    emergencyBody: string;
+    reminderBody: string;
+    number: string;
+    message: string;
+    when: string;
+    what: string;
     yes: string;
     no: string;
     keysHint: string;
+    /** Spoken after the title. */
+    prompt: string;
   };
 
-  replies: {
-    /** Only after the tel: link has been triggered. */
-    callStarted: (name: string) => string;
+  result: {
+    dialler: (name: string) => string;
+    whatsappSend: string;
+    smsSend: string;
+    emergency: string;
+    reminderSet: (when: string, what: string) => string;
+    reminderOpenOnly: string;
+    reminderFailed: string;
     cancelled: string;
-    whoToCall: string;
-    didYouMean: (name: string) => string;
-    notFound: (heard: string) => string;
-    giveUpContact: string;
     nothingToConfirm: string;
+    gaveUp: string;
+    blocked: string;
+    opened: (name: string) => string;
+    youtubeSearch: (query: string) => string;
+    reels: string;
+    shorts: string;
+    whatsappStatus: string;
+    siteFallback: (name: string) => string;
+    google: (query: string) => string;
+    question: string;
+    maps: (place: string) => string;
     timeNow: (d: Date) => string;
     dateToday: (d: Date) => string;
+    help: string;
     unknown: string;
     examples: [string, string, string];
-    understood: (summary: string) => string;
-    nextStep: string;
-    summary: {
-      whatsappMessage: (name: string | null, message: string | null) => string;
-      openWhatsapp: string;
-      youtube: (query: string | null) => string;
-      google: (query: string | null) => string;
-      reminder: (when: string | null, what: string | null) => string;
-      mode: (mode: ModeName) => string;
-    };
-    when: (d: Date, now: Date) => string;
+    captionsOn: string;
+    voiceOn: string;
+    dim: string;
+    bright: string;
+    saveOffer: (name: string) => string;
+    saveYes: string;
+    saveNo: string;
+    saved: (name: string) => string;
+    remindersNone: string;
+    remindersCount: (n: number) => string;
   };
+
+  reminders: {
+    title: string;
+    none: string;
+    openOnly: string;
+    remove: string;
+    alertTitle: string;
+    dismiss: string;
+  };
+
+  contacts: {
+    title: string;
+    close: string;
+    privacy: string;
+    add: string;
+    name: string;
+    phone: string;
+    nickname: string;
+    nicknameHint: string;
+    save: string;
+    remove: string;
+    invalidPhone: string;
+    nameRequired: string;
+    added: (name: string) => string;
+  };
+
+  when: (d: Date, now: Date) => string;
 }
