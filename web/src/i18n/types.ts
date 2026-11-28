@@ -45,24 +45,41 @@ export interface Strings {
     noRecognition: string;
     noVoice: string;
     fullVoice: string;
-    idle: string;
-    listening: string;
-    speaking: string;
-    waiting: string;
     error: string;
   };
 
   mic: {
-    start: string;
-    stop: string;
     heard: string;
     denied: string;
-    noSpeech: string;
     noMic: string;
     network: string;
     failed: string;
     unavailable: string;
     answerByVoice: string;
+  };
+
+  /** Hands-free voice: wake word, sessions and voice settings. */
+  voice: {
+    start: string;
+    stop: string;
+    talkNow: string;
+    state: { off: string; wake: string; listening: string; speaking: string; waiting: string };
+    wakeHint: string;
+    tabOnly: string;
+    greet: string;
+    again: string;
+    stopped: string;
+    silence: string;
+    indicator: string;
+    escHint: string;
+    settings: string;
+    voiceLabel: string;
+    auto: string;
+    speed: string;
+    preview: string;
+    sample: string;
+    noHindi: string;
+    close: string;
   };
 
   input: { label: string; placeholder: string; send: string };
