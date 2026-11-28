@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { HTML_LANG, LangContext, STRINGS, isLang, type Lang } from "./i18n";
+import { HTML_LANG, LangContext, STRINGS, isLang, type Lang, type Strings } from "./i18n";
 import { readJSON, writeJSON } from "./state/storage";
 import { loadContacts, makeContact, saveContacts } from "./state/contacts";
 import { addReminder, dueReminders, loadReminders, saveReminders, upcoming, type Reminder } from "./state/reminders";
 import { useVoices, useCapabilities } from "./speech/useCapabilities";
+import { bestVoice, speaksDevanagari } from "./speech/capabilities";
 import { useSpeaker } from "./speech/useSpeaker";
-import { useRecognition, type MicError } from "./speech/useRecognition";
+import { useVoiceLoop } from "./speech/useVoiceLoop";
+import type { MicError, SessionEnd } from "./speech/voiceLoop";
 import { parseCommand, siteById, type Contact } from "./engine";
 import {
   answer,
@@ -34,17 +36,47 @@ import { BottomBar, type BarKey } from "./components/BottomBar";
 import { ContactsScreen } from "./components/ContactsScreen";
 import { ReminderAlert } from "./components/ReminderAlert";
 import { MicArea, type Activity } from "./components/MicArea";
+import { MicIndicator } from "./components/MicIndicator";
 import { SettingsBar } from "./components/SettingsBar";
+import { VoiceSettings } from "./components/VoiceSettings";
 
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 const isLevel = (v: unknown): v is number => typeof v === "number" && v >= 0.4 && v <= 1;
+const isRate = (v: unknown): v is number => typeof v === "number" && v >= 0.7 && v <= 1.3;
+const isUri = (v: unknown): v is string | null => v === null || typeof v === "string";
 const REMINDER_CHECK_MS = 5000;
+
+/** The words to speak for a plan (may come from a different string table than the display). */
+function speechOf(p: Plan, s: Strings, now: Date, opened = true): string {
+  switch (p.kind) {
+    case "ask":
+      return p.question;
+    case "confirm":
+      return `${confirmCopy(p.task, s, now).title} ${s.confirm.prompt}`;
+    case "open":
+      return opened ? p.status : s.result.blocked;
+    default:
+      return p.text;
+  }
+}
+
+/** A finished task ends the voice session; questions, confirmations and "didn't understand" keep it open. */
+function finishesTask(p: Plan): boolean {
+  if (p.kind === "ask" || p.kind === "confirm") return false;
+  if (p.kind === "say" && p.examples) return false;
+  return true;
+}
 
 export default function App() {
   const [lang, setLangState] = useState<Lang>(() => readJSON<Lang>("lang", "hinglish", isLang));
   const t = STRINGS[lang];
   const voices = useVoices();
-  const caps = useCapabilities(lang, voices);
+  const [voiceURI, setVoiceURI] = useState<string | null>(() => readJSON("voiceURI", null, isUri));
+  const [rate, setRate] = useState<number>(() => readJSON("voiceRate", 0.95, isRate));
+  const caps = useCapabilities(lang, voices, voiceURI);
+  const voice = useMemo(() => bestVoice(voices, lang, voiceURI), [voices, lang, voiceURI]);
+  // Hindi and Hinglish replies are spoken in Devanagari by a Hindi voice; the Roman text stays on screen.
+  const st: Strings = STRINGS[lang === "hinglish" && speaksDevanagari(voice) ? "hi" : lang];
 
   const [contacts, setContacts] = useState<Contact[]>(() => loadContacts());
   const [reminders, setReminders] = useState<Reminder[]>(() => loadReminders());
@@ -58,18 +90,41 @@ export default function App() {
   const [confirmTask, setConfirmTask] = useState<Task | null>(null);
   const [heardInDialog, setHeardInDialog] = useState("");
   const [contactsOpen, setContactsOpen] = useState(false);
+  const [voicePanel, setVoicePanel] = useState(false);
   const [alert, setAlert] = useState<Reminder | null>(null);
-  const [micError, setMicError] = useState(false);
 
   const nextId = useRef(1);
   const inputRef = useRef<HTMLInputElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
-  const speaker = useSpeaker(lang, voices, speechOn && !captionsOnly);
-  const say = speaker.speak;
+
+  /* ---------------------------------------------------- voice in & out */
+  const handlers = useRef({
+    onCommand: (_: string) => {},
+    onWake: () => {},
+    onSessionEnd: (_: SessionEnd) => {},
+    onLowConfidence: () => {},
+    onError: (_: MicError) => {},
+  });
+  const { loop, state: micState, interim } = useVoiceLoop(lang, {
+    onCommand: (x) => handlers.current.onCommand(x),
+    onWake: () => handlers.current.onWake(),
+    onSessionEnd: (r) => handlers.current.onSessionEnd(r),
+    onLowConfidence: () => handlers.current.onLowConfidence(),
+    onError: (e) => handlers.current.onError(e),
+  });
+  const speaker = useSpeaker({
+    voice,
+    rate,
+    enabled: speechOn && !captionsOnly,
+    onPause: () => loop.pauseForSpeech(),
+    onResume: () => loop.resumeAfterSpeech(),
+  });
 
   /* ------------------------------------------------------- persistence */
   useEffect(() => void writeJSON("speech", speechOn), [speechOn]);
   useEffect(() => void writeJSON("captionsOnly", captionsOnly), [captionsOnly]);
+  useEffect(() => void writeJSON("voiceURI", voiceURI), [voiceURI]);
+  useEffect(() => void writeJSON("voiceRate", rate), [rate]);
   useEffect(() => {
     writeJSON("brightness", brightness);
     // In-app dimming only. The phone's own brightness is out of a browser's reach.
@@ -89,8 +144,17 @@ export default function App() {
   }, []);
 
   const ctx = useCallback(
-    (): PlanContext => ({ t, lang, contacts, now: new Date(), mobile: isMobileDevice(), reminders }),
+    (strings: Strings = t, now = new Date()): PlanContext => ({ t: strings, lang, contacts, now, mobile: isMobileDevice(), reminders }),
     [t, lang, contacts, reminders],
+  );
+  /** Plan once for the screen and once for speech, with the same clock. */
+  const dual = useCallback(
+    (fn: (c: PlanContext) => Plan | null): { p: Plan | null; sp: Plan | null } => {
+      const now = new Date();
+      const p = fn(ctx(t, now));
+      return { p, sp: st === t ? null : fn(ctx(st, now)) };
+    },
+    [ctx, st, t],
   );
 
   /* ------------------------------------------------- the action view */
@@ -101,73 +165,76 @@ export default function App() {
     });
   }, []);
   const updateCard = useCallback((card: Card) => setEntry((prev) => (prev ? { ...prev, card } : prev)), []);
+  /** Show text from the display table and speak the same message from the speech table. */
+  const speakPair = useCallback((pick: (s: Strings) => string, force = false) => speaker.speak(pick(st), { force }), [speaker, st]);
 
   const openWithStatus = useCallback(
-    (url: string, status: string): { text: string; card: Card } => {
+    (url: string, status: string): { ok: boolean; card: Card } => {
       const ok = opener.open(url);
       const text = ok ? status : t.result.blocked;
       const link = /^https?:/i.test(url) ? { url, label: t.panel.openLink } : undefined;
-      return { text, card: { kind: "result", tone: ok ? "ok" : "warn", text, link } };
+      return { ok, card: { kind: "result", tone: ok ? "ok" : "warn", text, link } };
     },
     [t],
   );
 
   const present = useCallback(
-    (p: Plan, said: string | null, pressed: string | null = null) => {
+    (p: Plan, said: string | null, pressed: string | null = null, sp: Plan | null = null) => {
       setPending(null);
-      setMicError(false);
+      const now = new Date();
+      const speechPlan = sp ?? p;
+      const speechStrings = sp ? st : t;
+      // Questions and confirmations keep the conversation open so the answer can be spoken.
+      if (micState !== "off" && (p.kind === "ask" || p.kind === "confirm")) loop.beginSession();
+      let opened = true;
       switch (p.kind) {
         case "ask":
           setPending(p.pending);
           push(said, pressed, p.understood, { kind: "ask", question: p.question, options: p.options, quick: p.quick });
-          say(p.question);
-          return;
-        case "confirm": {
+          break;
+        case "confirm":
           setHeardInDialog("");
           setConfirmTask(p.task);
           push(said, pressed, p.understood, { kind: "waiting" });
-          say(`${confirmCopy(p.task, t, new Date()).title} ${t.confirm.prompt}`);
-          return;
-        }
+          break;
         case "open": {
-          const { text, card } = openWithStatus(p.url, p.status);
-          push(said, pressed, p.understood, card);
-          say(text);
-          return;
+          const r = openWithStatus(p.url, p.status);
+          opened = r.ok;
+          push(said, pressed, p.understood, r.card);
+          break;
         }
         case "say":
           push(said, pressed, p.understood, { kind: "result", tone: "info", text: p.text, examples: p.examples, showReminders: p.showReminders });
-          say(p.text);
-          return;
+          break;
         case "mode":
           setCaptionsOnly(p.mode === "captions");
           if (p.mode === "voice") setSpeechOn(true);
           push(said, pressed, p.understood, { kind: "result", tone: "ok", text: p.text });
-          if (p.mode === "voice") say(p.text, true);
-          else speaker.cancel();
-          return;
+          break;
         case "brightness":
           setBrightness((b) => (p.direction === "down" ? Math.max(0.4, +(b - 0.2).toFixed(2)) : Math.min(1, +(b + 0.2).toFixed(2))));
           push(said, pressed, p.understood, { kind: "result", tone: "ok", text: p.text });
-          say(p.text);
-          return;
+          break;
       }
+      if (p.kind === "mode" && p.mode === "captions") speaker.cancel();
+      else speaker.speak(speechOf(speechPlan, speechStrings, now, opened), { force: p.kind === "mode" });
+      if (finishesTask(p)) loop.endSession("done");
     },
-    [openWithStatus, push, say, speaker, t],
+    [loop, micState, openWithStatus, push, speaker, st, t],
   );
 
   const handleText = useCallback(
     (raw: string) => {
       const text = raw.trim();
       if (!text) return;
-      const c = ctx();
       if (pending) {
-        const reply = answer(text, pending, c);
-        if (reply) return present(reply, text);
+        const { p, sp } = dual((c) => answer(text, pending, c));
+        if (p) return present(p, text, null, sp);
       }
-      present(plan(parseCommand(text, { contacts: c.contacts, now: c.now, uiLang: lang }), c), text);
+      const { p, sp } = dual((c) => plan(parseCommand(text, { contacts: c.contacts, now: c.now, uiLang: lang }), c));
+      present(p!, text, null, sp);
     },
-    [ctx, lang, pending, present],
+    [dual, lang, pending, present],
   );
 
   /* ------------------------------------------------------ confirmation */
@@ -182,40 +249,46 @@ export default function App() {
     if (!task) return;
     closeConfirm();
     if (task.type === "reminder" && task.time) {
-      const what = task.what ?? t.reminders.alertTitle;
-      const saved = addReminder(task.time, what);
+      const saved = addReminder(task.time, task.what ?? t.reminders.alertTitle);
       if (!saved) {
         updateCard({ kind: "result", tone: "warn", text: t.result.reminderFailed });
-        say(t.result.reminderFailed);
-        return;
+        speakPair((s) => s.result.reminderFailed);
+      } else {
+        setReminders(loadReminders());
+        const line = (s: Strings) => `${s.result.reminderSet(s.when(new Date(saved.time), new Date()), saved.text)} ${s.result.reminderOpenOnly}`;
+        updateCard({ kind: "result", tone: "ok", text: line(t), showReminders: true });
+        speakPair(line);
+        try {
+          if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
+        } catch {
+          /* notifications unavailable */
+        }
       }
-      setReminders(loadReminders());
-      const text = `${t.result.reminderSet(t.when(new Date(saved.time), new Date()), saved.text)} ${t.result.reminderOpenOnly}`;
-      updateCard({ kind: "result", tone: "ok", text, showReminders: true });
-      say(text);
-      try {
-        if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
-      } catch {
-        /* notifications unavailable */
-      }
+      loop.endSession("done");
       return;
     }
     const h = handoff(task, t);
     if (!h) {
       updateCard({ kind: "result", tone: "warn", text: t.result.cancelled });
-      say(t.result.cancelled);
+      speakPair((s) => s.result.cancelled);
+      loop.endSession("done");
       return;
     }
-    const { text, card } = openWithStatus(h.url, h.status);
+    const { ok, card } = openWithStatus(h.url, h.status);
     updateCard(card.kind === "result" ? { ...card, saveOffer: h.saveOffer } : card);
-    say(text);
-  }, [closeConfirm, confirmTask, openWithStatus, say, t, updateCard]);
+    speaker.speak(ok ? (handoff(task, st)?.status ?? h.status) : st.result.blocked);
+    loop.endSession("done");
+  }, [closeConfirm, confirmTask, loop, openWithStatus, speakPair, speaker, st, t, updateCard]);
 
-  const onConfirmNo = useCallback(() => {
-    closeConfirm();
-    updateCard({ kind: "result", tone: "info", text: t.result.cancelled });
-    say(t.result.cancelled);
-  }, [closeConfirm, say, t, updateCard]);
+  const onConfirmNo = useCallback(
+    (pick: (s: Strings) => string = (s) => s.result.cancelled) => {
+      closeConfirm();
+      updateCard({ kind: "result", tone: "info", text: pick(t) });
+      speakPair(pick);
+      loop.endSession("done");
+    },
+    [closeConfirm, loop, speakPair, t, updateCard],
+  );
 
   const onSave = useCallback(
     (yes: boolean) => {
@@ -228,37 +301,58 @@ export default function App() {
         saveContacts(next);
         return next;
       });
-      const text = t.result.saved(c.name);
-      updateCard({ kind: "result", tone: "ok", text });
-      say(text);
+      updateCard({ kind: "result", tone: "ok", text: t.result.saved(c.name) });
+      speakPair((s) => s.result.saved(c.name));
     },
-    [entry, say, t, updateCard],
+    [entry, speakPair, t, updateCard],
   );
 
-  /* ------------------------------------------------------------- voice */
-  const onFinal = (text: string) => {
-    if (confirmTask) {
-      const intent = parseCommand(text, { contacts, now: new Date(), uiLang: lang }).result.intent;
-      if (intent === "confirm_yes") return onConfirmYes();
-      if (intent === "confirm_no") return onConfirmNo();
-      setHeardInDialog(text);
-      return;
-    }
-    handleText(text);
+  /* ------------------------------------------- voice loop callbacks */
+  handlers.current = {
+    onCommand: (text) => {
+      if (confirmTask) {
+        const intent = parseCommand(text, { contacts, now: new Date(), uiLang: lang }).result.intent;
+        if (intent === "confirm_yes") return onConfirmYes();
+        if (intent === "confirm_no") return onConfirmNo();
+        setHeardInDialog(text);
+        speakPair((s) => s.confirm.prompt);
+        return;
+      }
+      handleText(text);
+    },
+    onWake: () => speakPair((s) => s.voice.greet),
+    onSessionEnd: (reason) => {
+      if (reason === "done") return;
+      const pick = (s: Strings) => (reason === "stop" ? s.voice.stopped : s.voice.silence);
+      setPending(null);
+      if (confirmTask) return onConfirmNo(pick);
+      push(null, null, t.voice.state.wake, { kind: "result", tone: "info", text: pick(t) });
+      speakPair(pick);
+    },
+    onLowConfidence: () => {
+      push(null, null, t.understood.unknown, { kind: "result", tone: "warn", text: t.voice.again });
+      speakPair((s) => s.voice.again);
+    },
+    onError: (err) => {
+      if (confirmTask) return setHeardInDialog(t.mic[err]);
+      push(null, null, t.status.error, { kind: "result", tone: "warn", text: t.mic[err] });
+      speakPair((s) => s.mic[err]);
+    },
   };
-  const onMicError = (err: MicError) => {
-    const text = t.mic[err];
-    if (confirmTask) return setHeardInDialog(text);
-    setMicError(true);
-    push(null, null, t.status.error, { kind: "result", tone: "warn", text });
-    say(text);
-  };
-  const rec = useRecognition({ lang, onFinal, onError: onMicError });
-  const toggleMic = () => {
-    if (rec.listening) return rec.stop();
+
+  const stopListening = useCallback(() => {
+    loop.stop();
     speaker.cancel();
-    rec.start();
-  };
+  }, [loop, speaker]);
+
+  // Esc stops listening anywhere (inside the confirmation, Esc means "Nahi").
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && micState !== "off" && !confirmTask && !contactsOpen && !alert) stopListening();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [alert, confirmTask, contactsOpen, micState, stopListening]);
 
   /* --------------------------------------------------------- reminders */
   useEffect(() => {
@@ -271,7 +365,7 @@ export default function App() {
       saveReminders(next);
       setReminders(next);
       setAlert(due[0]);
-      say(`${t.reminders.alertTitle}: ${due[0].text}`);
+      speaker.speak(`${st.reminders.alertTitle}: ${due[0].text}`);
       try {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("SunoSaathi", { body: due[0].text });
       } catch {
@@ -281,7 +375,7 @@ export default function App() {
     check();
     const id = setInterval(check, REMINDER_CHECK_MS);
     return () => clearInterval(id);
-  }, [alert, reminders, say, t]);
+  }, [alert, reminders, speaker, st]);
 
   const removeReminder = useCallback((id: string) => {
     setReminders((prev) => {
@@ -292,21 +386,26 @@ export default function App() {
   }, []);
 
   /* ------------------------------------------------ tiles and buttons */
-  const onStart = (key: Starter, label: string) => present(startFlow(key, ctx()), null, label);
-
-  const onShortcut = (key: Shortcut, label: string) => {
-    if (key === "status") {
-      return present({ kind: "open", understood: t.understood.whatsappStatus, url: whatsappHomeUrl(isMobileDevice()), status: t.result.whatsappStatus }, null, label);
-    }
-    const site = siteById(key)!;
-    const status = key === "reels" ? t.result.reels : key === "shorts" ? t.result.shorts : t.result.opened(site.name);
-    present({ kind: "open", understood: t.understood.site(site.name), url: site.url, status }, null, label);
+  const run = (fn: (c: PlanContext) => Plan, pressed: string) => {
+    const { p, sp } = dual(fn);
+    present(p!, null, pressed, sp);
   };
+
+  const onStart = (key: Starter, label: string) => run((c) => startFlow(key, c), label);
+
+  const shortcutPlan = (key: Shortcut, s: Strings): Plan => {
+    if (key === "status") return { kind: "open", understood: s.understood.whatsappStatus, url: whatsappHomeUrl(isMobileDevice()), status: s.result.whatsappStatus };
+    const site = siteById(key)!;
+    const status = key === "reels" ? s.result.reels : key === "shorts" ? s.result.shorts : s.result.opened(site.name);
+    return { kind: "open", understood: s.understood.site(site.name), url: site.url, status };
+  };
+  const onShortcut = (key: Shortcut, label: string) => run((c) => shortcutPlan(key, c.t), label);
 
   const onBar = (key: BarKey, label: string) => {
     if (key !== "home") return onStart(key, label);
     speaker.cancel();
     setPending(null);
+    loop.endSession("done");
     setEntry((prev) => {
       if (prev) setHistory((h) => [...h, prev].slice(-20));
       return null;
@@ -318,18 +417,19 @@ export default function App() {
   const onPickContact = (c: Contact) => {
     const task = pending?.task;
     const base: Task = task && task.type !== "emergency" && task.type !== "reminder" ? task : { type: "call" };
-    present(planTask({ ...base, to: { name: c.name, phone: c.phone, contactId: c.id } } as Task, ctx()), null, c.name);
+    run((pc) => planTask({ ...base, to: { name: c.name, phone: c.phone, contactId: c.id } } as Task, pc), c.name);
   };
 
-  const onQuick = (q: QuickOpen) => present({ kind: "open", understood: t.understood.youtube(null), url: q.url, status: q.status }, null, q.label);
+  const onQuick = (q: QuickOpen) => run((c) => ({ kind: "open", understood: c.t.understood.youtube(null), url: q.url, status: c.t.result.opened("YouTube") }), q.label);
 
-  const activity: Activity = rec.listening ? "listening" : confirmTask ? "waiting" : speaker.speaking ? "speaking" : micError ? "error" : "idle";
+  const activity: Activity = micState === "off" ? "off" : confirmTask && micState !== "speaking" ? "waiting" : micState;
   const confirm = confirmTask ? confirmCopy(confirmTask, t, new Date()) : null;
   const langCtx = useMemo(() => ({ lang, t, setLang }), [lang, t, setLang]);
   const pendingReminders = upcoming(reminders, new Date()).filter((r) => !r.fired);
 
   return (
     <LangContext.Provider value={langCtx}>
+      {micState !== "off" && <MicIndicator activity={activity} onStop={stopListening} />}
       <div ref={shellRef}>
         <a
           href="#main"
@@ -337,7 +437,7 @@ export default function App() {
         >
           {t.skipToMain}
         </a>
-        <div className="pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-5 px-4 pt-5">
+        <div className={`pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-5 px-4 ${micState !== "off" ? "pt-20" : "pt-5"}`}>
           <header className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
               <img src="/favicon.svg" alt="" className="h-11 w-11" />
@@ -360,12 +460,34 @@ export default function App() {
               onCaptions={setCaptionsOnly}
               onResetBrightness={() => setBrightness(1)}
               onContacts={() => setContactsOpen(true)}
-              onReminders={() => present(remindersSummary(ctx()), null, t.settings.reminders)}
+              onReminders={() => run((c) => remindersSummary(c), t.settings.reminders)}
+              onVoiceSettings={() => setVoicePanel((v) => !v)}
             />
+            {voicePanel && (
+              <VoiceSettings
+                voices={voices}
+                current={voice}
+                preferredURI={voiceURI}
+                rate={rate}
+                hindiVoice={caps.hindiVoice}
+                onVoice={setVoiceURI}
+                onRate={setRate}
+                onPreview={() => speaker.speak(st.voice.sample, { force: true })}
+                onClose={() => setVoicePanel(false)}
+              />
+            )}
           </header>
 
           <main id="main" className="flex flex-col gap-5">
-            <MicArea available={caps.recognition} listening={rec.listening} interim={rec.interim} activity={activity} onToggle={toggleMic} />
+            <MicArea
+              available={caps.recognition}
+              state={micState}
+              activity={activity}
+              interim={interim}
+              onStart={() => loop.start()}
+              onStop={stopListening}
+              onTalkNow={() => loop.beginSession()}
+            />
             <CommandBox ref={inputRef} onSubmit={handleText} />
             <CommandPanel
               entry={entry}
@@ -393,10 +515,10 @@ export default function App() {
           details={confirm.details}
           badge={confirmTask.type === "reminder" ? t.settings.reminders : t.labels.opensApp}
           onYes={onConfirmYes}
-          onNo={onConfirmNo}
-          onVoice={caps.recognition ? toggleMic : undefined}
-          listening={rec.listening}
-          heard={rec.listening ? rec.interim : heardInDialog}
+          onNo={() => onConfirmNo()}
+          onVoice={caps.recognition ? () => loop.beginSession() : undefined}
+          listening={micState === "listening"}
+          heard={micState === "listening" ? interim : heardInDialog}
         />
       )}
       {contactsOpen && (

@@ -49,7 +49,12 @@ any of them.
   say (pure, unit-tested); `App.tsx` executes. All URLs are built in `web/src/actions/links.ts`.
 - Contact fuzzy matching is strict (one edit, same first letter, ≥4 letters) and always asks
   "Did you mean …?". Emergency and other safety words are never fuzzy-matched.
-- Hinglish: recognition uses `hi-IN`; Roman replies are spoken by an `en-IN` voice (fallback `hi-IN`).
+- Hinglish: recognition uses `hi-IN`. Replies are displayed in Roman but spoken from the Hindi
+  (Devanagari) string table when a Hindi voice exists (`App.tsx` plans every reply twice via `dual`).
+  Voice order lives in `speech/capabilities.ts` (`rankVoices`).
+- Hands-free voice: `speech/voiceLoop.ts` (pure, fake-timer tested) handles wake word
+  (`speech/wake.ts`), sessions, auto-restart with back-off, 20 s silence, and pausing during TTS.
+  Never claim background or always-on listening: it works only while the tab is open in Chrome.
 - Native-Android-only features (device brightness, flashlight, volume, contacts, direct calls) are
   roadmap only (`ROADMAP.md`).
 

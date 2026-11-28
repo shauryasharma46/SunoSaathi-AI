@@ -47,6 +47,26 @@ Also: 8 big tiles (Call, WhatsApp, YouTube, Google, Maps, Reminder, Emergency 11
 contacts screen (name, number, nicknames such as "bete" or "maa"), spoken replies with an on/off
 switch, live captions of your speech, and a history of earlier commands.
 
+## Hands-free voice
+
+1. Press **"Sunna shuru karo"** once (Chrome needs one click before it allows the microphone).
+2. Say **"SunoSaathi"** (also heard: "suno saathi", "suno sathi", "सुनो साथी", "सुनो सारथी", "hey suno
+   saathi") — alone, or followed by the command: "SunoSaathi, Rahul ko call karo".
+3. A conversation session starts. The mic re-opens after every spoken reply, so the number step and
+   Haan/Nahi are answered by voice without touching anything.
+4. The session ends when the task is done, on "bas / band karo / ruko / stop / रुको / बस", or after
+   20 seconds of silence. Then it waits for the wake word again.
+
+- **Only while the tab is open in Chrome.** A web page cannot listen in the background, when the
+  tab is closed, or on the lock screen, and SunoSaathi never claims to. A red "Mic chalu" bar is
+  always visible while the mic is open; the big stop button or **Esc** closes it.
+- Recognition pauses while SunoSaathi is speaking, so it never hears itself. Results Chrome marks as
+  low-confidence get one "Dobara boliye".
+- Chrome ends recognition on its own (silence, time limits, network blips); SunoSaathi restarts it
+  with a short back-off. If mic permission is denied it stops and says so.
+- No audio is recorded or stored. Speech outside a session is only checked for the wake word and is
+  never displayed.
+
 ## Honesty and safety rules
 
 - Calls, WhatsApp, SMS, 112 and reminders **always** need a full-screen Haan/Nahi confirmation
@@ -66,9 +86,15 @@ Exactly three languages: **Hindi (hi-IN), English (en-IN), Hinglish**. No others
   Devanagari and Roman words); English uses `en-IN`.
 - **Normalisation:** Devanagari is transliterated to Roman, then spellings are reduced to a phonetic
   key, so "व्हाट्सऐप" = "WhatsApp", "राहुल" = "Rahul" = "Rahool". Fillers (arre, zara, na, ji) are ignored.
-- **Spoken replies:** Hindi uses a `hi-IN` voice. Hinglish replies are Roman text read by an `en-IN`
-  voice (Hindi voices read Roman text badly). Limit: the Hinglish accent sounds Indian-English. If no
-  suitable voice exists, the app shows **Limited** and replies as text only.
+- **Spoken replies:** the best female Hindi voice is picked automatically — "Google हिन्दी", then
+  "Lekha", then any hi-IN female voice, then an en-IN female voice — at rate 0.95, pitch 1.05, one
+  sentence at a time for natural pauses. Hindi and Hinglish replies are **spoken in Devanagari** (the
+  Hindi version of the same reply) while Hinglish stays in Roman on screen. Names and search words
+  you said are kept as you said them. A voice settings panel lets you pick a voice, change speed and
+  preview.
+- **No Hindi voice installed?** The app says so. Hinglish then speaks the Roman text with an en-IN
+  voice; Hindi replies are shown as text only. On a Mac: System Settings → Accessibility → Spoken
+  Content → System Voice → Manage Voices → Hindi, then reopen Chrome.
 
 ## Limits
 

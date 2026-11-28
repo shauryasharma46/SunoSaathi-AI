@@ -36,6 +36,8 @@ export function ConfirmDialog({ title, body, details, badge, onYes, onNo, onVoic
       onYes();
     } else if (key === "n" || key === "escape") {
       e.preventDefault();
+      // Esc here means "Nahi", not "stop listening".
+      e.stopPropagation();
       onNo();
     } else if (key === "tab") {
       const focusables = Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button") ?? []);
@@ -83,7 +85,7 @@ export function ConfirmDialog({ title, body, details, badge, onYes, onNo, onVoic
               aria-pressed={listening}
             >
               <Icon name="mic" className="h-6 w-6" />
-              {listening ? t.status.listening : t.mic.answerByVoice}
+              {listening ? t.voice.state.listening : t.mic.answerByVoice}
             </button>
             {heard && (
               <p className="text-lg" aria-live="polite">

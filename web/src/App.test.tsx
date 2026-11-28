@@ -54,10 +54,11 @@ describe("main screen", () => {
     expect(bar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Call", "WhatsApp", "YouTube", "Home"]);
   });
 
-  it("the mic is disabled and says why when recognition is unavailable", () => {
+  it("the listen button is disabled and says why when recognition is unavailable", () => {
     render(<App />);
-    expect(screen.getByRole("button", { name: "Bolne ke liye dabaiye" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Sunna shuru karo/ })).toBeDisabled();
     expect(screen.getByText(/mic kaam nahi karta \(Limited\)/)).toBeInTheDocument();
+    expect(screen.getByTestId("activity")).toHaveTextContent("Mic band");
   });
 });
 
@@ -399,9 +400,10 @@ describe("contacts screen", () => {
 
 class FakeUtterance {
   text: string;
-  voice: unknown = null;
+  voice: { name: string; lang: string } | null = null;
   lang = "";
   rate = 1;
+  pitch = 1;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: (() => void) | null = null;
@@ -410,122 +412,234 @@ class FakeUtterance {
   }
 }
 
-function installSynth() {
-  const voices = [
-    { name: "Rishi", lang: "en-IN", localService: true, default: false, voiceURI: "Rishi" },
-    { name: "Lekha", lang: "hi-IN", localService: true, default: false, voiceURI: "Lekha" },
-  ];
+const v = (name: string, lang: string) => ({ name, lang, localService: true, default: false, voiceURI: name });
+
+function installSynth(voices = [v("Rishi", "en-IN"), v("Lekha", "hi-IN"), v("Google हिन्दी", "hi-IN")]) {
   const synth = { speak: vi.fn(), cancel: vi.fn(), getVoices: () => voices, addEventListener: vi.fn(), removeEventListener: vi.fn() };
   Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
   vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
   return synth;
 }
+const spoken = (synth: ReturnType<typeof installSynth>) => synth.speak.mock.calls.map((c) => c[0] as FakeUtterance);
+/** Finish every queued utterance, as Chrome does when speech ends. */
+const finishSpeech = (synth: ReturnType<typeof installSynth>) => act(() => spoken(synth).forEach((u) => u.onend?.()));
 
 class FakeRecognition {
-  static last: FakeRecognition | null = null;
+  static all: FakeRecognition[] = [];
   lang = "";
   interimResults = false;
   continuous = false;
   maxAlternatives = 1;
+  started = false;
+  aborted = false;
   onresult: ((e: unknown) => void) | null = null;
   onerror: ((e: { error: string }) => void) | null = null;
   onend: (() => void) | null = null;
+  constructor() {
+    FakeRecognition.all.push(this);
+  }
   start() {
-    FakeRecognition.last = this;
+    this.started = true;
   }
   stop() {
     this.onend?.();
   }
   abort() {
+    this.aborted = true;
     this.onend?.();
   }
-  say(text: string) {
-    act(() => {
-      this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text } }] });
-      this.onend?.();
-    });
-  }
+}
+const mic = () => {
+  const live = FakeRecognition.all.filter((r) => r.started && !r.aborted);
+  return live[live.length - 1];
+};
+const hear = (text: string, confidence = 0.9) =>
+  act(() => mic().onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text, confidence } }] }));
+const startListening = () => fireEvent.click(screen.getByRole("button", { name: /Sunna shuru karo/ }));
+
+function installRecognition() {
+  FakeRecognition.all = [];
+  (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRecognition;
+}
+function removeSpeech() {
+  delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+  delete (window as unknown as Record<string, unknown>).speechSynthesis;
+  vi.unstubAllGlobals();
 }
 
 describe("talking back (text-to-speech)", () => {
-  afterEach(() => {
-    delete (window as unknown as Record<string, unknown>).speechSynthesis;
-    vi.unstubAllGlobals();
-  });
+  afterEach(removeSpeech);
 
-  it("speaks the reply in the selected language with an Indian-English voice for Hinglish, and also shows it", () => {
+  it("Hinglish: shows Roman text, speaks the Devanagari version with the best Hindi voice", () => {
     const synth = installSynth();
     render(<App />);
     type("Abhi kitna time hua hai?");
-    const u = synth.speak.mock.calls.at(-1)![0] as FakeUtterance;
-    expect(u.text).toMatch(/^Abhi .* hain\.$/);
-    expect(u.lang).toBe("en-IN");
-    expect(card()).toHaveTextContent(u.text);
+    const u = spoken(synth).at(-1)!;
+    expect(card()).toHaveTextContent(/^Abhi .* hain\.$/);
+    expect(u.text).toMatch(/^अभी .* हैं।$/);
+    expect(u.voice?.name).toBe("Google हिन्दी");
+    expect(u.rate).toBeCloseTo(0.95);
+    expect(u.pitch).toBeCloseTo(1.05);
   });
 
-  it("Hindi replies use the Hindi voice", () => {
+  it("speaks short sentences as separate utterances (natural pauses)", () => {
     const synth = installSynth();
     render(<App />);
-    fireEvent.click(screen.getByLabelText("हिंदी"));
-    type("अभी कितना टाइम हुआ है?");
-    expect((synth.speak.mock.calls.at(-1)![0] as FakeUtterance).lang).toBe("hi-IN");
+    type("Rahul ko call karo");
+    const texts = spoken(synth).map((u) => u.text);
+    expect(texts).toEqual(["Rahul को कॉल करें?", "हाँ या नहीं?"]);
   });
 
-  it("captions-only and the speech switch silence it", () => {
+  it("Hinglish with no Hindi voice speaks the Roman text with en-IN and shows how to install Hindi", () => {
+    const synth = installSynth([v("Rishi", "en-IN")]);
+    render(<App />);
+    expect(screen.getByTestId("install-hindi")).toHaveTextContent("System Settings → Accessibility → Spoken Content → System Voice → Manage Voices → Hindi");
+    type("Abhi kitna time hua hai?");
+    expect(spoken(synth).at(-1)!.text).toMatch(/^Abhi .* hain\.$/);
+  });
+
+  it("captions-only silences speech", () => {
     const synth = installSynth();
     render(<App />);
     fireEvent.click(screen.getByRole("switch", { name: /Sirf captions/ }));
     synth.speak.mockClear();
     type("Abhi kitna time hua hai?");
     expect(synth.speak).not.toHaveBeenCalled();
-    expect(card()).toHaveTextContent(/^Abhi/);
+  });
+
+  it("voice settings: choose a voice, change speed, preview", () => {
+    const synth = installSynth();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Awaaz settings/ }));
+    const panel = within(screen.getByTestId("voice-settings"));
+    fireEvent.change(panel.getByLabelText("Awaaz"), { target: { value: "Lekha" } });
+    fireEvent.change(panel.getByLabelText(/Raftaar/), { target: { value: "1.1" } });
+    fireEvent.click(panel.getByRole("button", { name: "Sunkar dekhiye" }));
+    const u = spoken(synth).at(-1)!;
+    expect(u.voice?.name).toBe("Lekha");
+    expect(u.rate).toBeCloseTo(1.1);
+    expect(spoken(synth).map((x) => x.text).join(" ")).toMatch(/नमस्ते/);
+    expect(JSON.parse(localStorage.getItem("sunosaathi:voiceURI")!)).toBe("Lekha");
   });
 });
 
-describe("voice input (mocked recognition)", () => {
-  beforeEach(() => {
-    FakeRecognition.last = null;
-    vi.stubGlobal("webkitSpeechRecognition", FakeRecognition);
-    (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRecognition;
-  });
-  afterEach(() => {
-    delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
-    vi.unstubAllGlobals();
-  });
+describe("hands-free voice (mocked recognition)", () => {
+  beforeEach(installRecognition);
+  afterEach(removeSpeech);
 
-  it("hands-free: speak the command, then 'haan' by voice -> dialler", () => {
+  it("one press, wake word + command, Haan by voice in the same session, then back to the wake word", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
-    expect(FakeRecognition.last!.lang).toBe("hi-IN");
-    FakeRecognition.last!.say("Mere bete Rahul ko call lagao");
+    startListening();
+    expect(screen.getByTestId("mic-indicator")).toBeInTheDocument();
+    expect(screen.getByTestId("activity")).toHaveTextContent("Wake word ka intezaar");
+    expect(screen.getByText(/Background mein nahi sunta/)).toBeInTheDocument();
+    hear("Rahul ko call karo");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    hear("SunoSaathi, mere bete Rahul ko call lagao");
     expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rahul ko call karein?");
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Bolkar jawab dein" }));
-    FakeRecognition.last!.say("haan");
+    hear("haan");
     expect(openSpy).toHaveBeenCalledWith("tel:+919800000001");
+    expect(screen.getByTestId("activity")).toHaveTextContent("Wake word ka intezaar");
   });
 
-  it("number by voice after 'Number bataiye'", () => {
+  it("wake word alone, then the command, then 'Number bataiye' and Haan — all by voice", () => {
     render(<App />);
-    type("Rohit ko call karo");
-    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
-    FakeRecognition.last!.say("98765 43210");
+    startListening();
+    hear("सुनो साथी");
+    expect(screen.getByTestId("activity")).toHaveTextContent("Sun raha hoon");
+    hear("Rohit ko call karo");
+    expect(card()).toHaveTextContent("Rohit ka number bataiye.");
+    hear("98765 43210");
     expect(within(dialog()).getByText("+91 98765 43210")).toBeInTheDocument();
+    hear("haan ji");
+    expect(openSpy).toHaveBeenCalledWith("tel:+919876543210");
   });
 
-  it("mic denied says so and points to typing", () => {
+  it("'bas' during a confirmation cancels it and ends the session", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
-    act(() => FakeRecognition.last!.onerror?.({ error: "not-allowed" }));
-    expect(card()).toHaveTextContent("Mic ki permission nahi mili.");
+    startListening();
+    hear("suno saathi Rahul ko call karo");
+    hear("bas");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(card()).toHaveTextContent("Theek hai, ruk gaya.");
+    expect(screen.getByTestId("activity")).toHaveTextContent("Wake word ka intezaar");
   });
 
-  it("8 seconds of silence stops listening and says so", () => {
+  it("an executed action ends the session: the next phrase needs the wake word again", () => {
+    render(<App />);
+    startListening();
+    hear("SunoSaathi YouTube kholo");
+    expect(openSpy).toHaveBeenCalledWith("https://www.youtube.com/");
+    hear("Insta kholo");
+    expect(openSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("20 seconds of silence ends the session honestly", () => {
     vi.useFakeTimers();
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Bolne ke liye dabaiye" }));
+    startListening();
+    hear("suno saathi");
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(20_000);
     });
     expect(card()).toHaveTextContent("Kuch sunai nahi diya.");
+    expect(screen.getByTestId("activity")).toHaveTextContent("Wake word ka intezaar");
+  });
+
+  it("low confidence asks 'Dobara boliye' once", () => {
+    render(<App />);
+    startListening();
+    hear("suno saathi");
+    hear("rahul ko kol", 0.2);
+    expect(card()).toHaveTextContent("Dobara boliye.");
+    hear("Rahul ko call karo", 0.2);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
+
+  it("Chrome ending recognition is restarted automatically", () => {
+    vi.useFakeTimers();
+    render(<App />);
+    startListening();
+    const first = mic();
+    act(() => first.onend?.());
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(mic()).not.toBe(first);
+    expect(mic().started).toBe(true);
+  });
+
+  it("Esc and the big stop button close the mic", () => {
+    render(<App />);
+    startListening();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("mic-indicator")).not.toBeInTheDocument();
+    expect(screen.getByTestId("activity")).toHaveTextContent("Mic band");
+    startListening();
+    fireEvent.click(within(screen.getByTestId("mic-indicator")).getByRole("button"));
+    expect(screen.getByTestId("activity")).toHaveTextContent("Mic band");
+  });
+
+  it("mic permission denied is reported and the mic closes", () => {
+    render(<App />);
+    startListening();
+    act(() => mic().onerror?.({ error: "not-allowed" }));
+    expect(card()).toHaveTextContent("Mic ki permission nahi mili.");
+    expect(screen.getByTestId("activity")).toHaveTextContent("Mic band");
+  });
+
+  it("no echo: recognition pauses while the reply is spoken and resumes when it ends", () => {
+    const synth = installSynth();
+    render(<App />);
+    startListening();
+    hear("suno saathi");
+    expect(screen.getByTestId("activity")).toHaveTextContent("Bol raha hoon");
+    expect(mic()).toBeUndefined();
+    finishSpeech(synth);
+    expect(screen.getByTestId("activity")).toHaveTextContent("Sun raha hoon");
+    expect(mic().started).toBe(true);
+    hear("Rahul ko call karo");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

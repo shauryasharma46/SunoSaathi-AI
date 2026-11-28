@@ -11,6 +11,7 @@ interface Props {
   onResetBrightness: () => void;
   onContacts: () => void;
   onReminders: () => void;
+  onVoiceSettings: () => void;
 }
 
 /** Interaction modes people can combine, plus contacts and reminders. */
@@ -25,6 +26,10 @@ export function SettingsBar(p: Props) {
       </button>
       <button type="button" role="switch" aria-checked={p.captionsOnly} onClick={() => p.onCaptions(!p.captionsOnly)} className={`${chip} ${p.captionsOnly ? "bg-brand text-brand-ink" : "bg-surface"}`}>
         CC {t.settings.captionsOnly}
+      </button>
+      <button type="button" onClick={p.onVoiceSettings} className={`${chip} bg-surface`}>
+        <Icon name="speaker" className="h-5 w-5" />
+        {t.voice.settings}
       </button>
       <button type="button" onClick={p.onContacts} className={`${chip} bg-surface`}>
         <Icon name="contacts" className="h-5 w-5" />
