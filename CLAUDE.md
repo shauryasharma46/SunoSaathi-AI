@@ -17,10 +17,15 @@ any of them.
   or using credentials.
 
 ## Honesty rules (product)
-- Nothing sensitive (call, WhatsApp, reminder) executes before a full-screen Haan/Nahi confirmation
-  that works by voice, touch and keyboard.
-- Never say a WhatsApp message was "sent". Say "WhatsApp khul gaya hai, wahan Send dabayein".
-- Say "call shuru kar raha hoon" only after the `tel:` link has been triggered.
+- SunoSaathi is a voice-first action assistant, not a chatbot: command → "I understood" → action card.
+- Nothing sensitive (call, WhatsApp, SMS, 112, reminder) executes before a full-screen Haan/Nahi
+  confirmation that works by voice, touch and keyboard.
+- Status says what actually happened: "Dialler khul gaya hai", "WhatsApp khul gaya hai, wahan Send
+  dabayein". Never claim a call was placed or a message was sent.
+- If `window.open` is blocked, say so and show a button. Never claim the page opened.
+- General questions (weather, news, facts) are never answered from invention: open a Google search.
+- Brightness is in-app dimming only: "App ki screen dim ki hai. Phone ki brightness ke liye Settings kholiye."
+- WhatsApp has no status link: "WhatsApp khul gaya hai. Neeche Status tab dabayiye."
 - Say "reminder set" only after it is saved to localStorage **and read back**. Reminders fire only
   while the app is open, and the UI says so.
 - Label features "Working", "Opens another app" or "Demo only". Never imply control of other apps,
@@ -35,11 +40,18 @@ any of them.
   All localStorage access goes through `web/src/state/storage.ts`.
 - `server/`: Express on :3000. Serves `web/dist`, `/healthz`, `/api/health`, and `/api/intent`
   (a stub that returns 503 `key_not_set`; the client falls back to rules).
-- Intent shape: `{intent, contact, message, time, query, language, confidence}`. Allowed intents:
-  call, whatsapp_message, open_whatsapp, open_youtube, google_search, set_reminder, ask_time,
-  ask_date, confirm_yes, confirm_no, change_mode, unknown. Confidence < 0.6 → one clarifying question.
-- Hinglish: recognition uses `hi-IN`; replies have a Roman display string and a Devanagari speech
-  string spoken by a `hi-IN` voice.
+- Intent shape: `{intent, contact, message, time, query, language, confidence}`. Allowed intents
+  (`web/src/engine/types.ts`): call, whatsapp_message, send_sms, emergency_call, open_whatsapp,
+  open_youtube, open_site, google_search, maps_directions, set_reminder, list_reminders, ask_time,
+  ask_date, help, set_brightness, confirm_yes, confirm_no, change_mode, unknown.
+  Confidence < 0.6 → one clarifying question.
+- `web/src/engine/` parses; `web/src/assistant/planner.ts` turns a parse into ask / confirm / open /
+  say (pure, unit-tested); `App.tsx` executes. All URLs are built in `web/src/actions/links.ts`.
+- Contact fuzzy matching is strict (one edit, same first letter, ≥4 letters) and always asks
+  "Did you mean …?". Emergency and other safety words are never fuzzy-matched.
+- Hinglish: recognition uses `hi-IN`; Roman replies are spoken by an `en-IN` voice (fallback `hi-IN`).
+- Native-Android-only features (device brightness, flashlight, volume, contacts, direct calls) are
+  roadmap only (`ROADMAP.md`).
 
 ## Commands
 - `npm install` (root, workspaces) · `npm test` · `npm run build` · `npm start` (serves on :3000)
