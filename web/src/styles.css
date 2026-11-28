@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colour tokens as RGB triplets so Tailwind can apply alpha. */
+:root {
+  --bg: 246 244 239;
+  --surface: 255 255 255;
+  --ink: 22 27 26;
+  --muted: 82 92 89;
+  --line: 214 210 200;
+  --brand: 15 92 77;
+  --brand-ink: 255 255 255;
+  --ok: 21 128 61;
+  --warn: 217 119 6;
+  color-scheme: light;
+}
+
+/* High-contrast theme (toggle arrives in the accessibility slice). */
+:root[data-contrast="high"] {
+  --bg: 0 0 0;
+  --surface: 0 0 0;
+  --ink: 255 255 255;
+  --muted: 255 255 255;
+  --line: 255 255 255;
+  --brand: 255 221 0;
+  --brand-ink: 0 0 0;
+  --ok: 0 255 128;
+  --warn: 255 221 0;
+  color-scheme: dark;
+}
+
+html {
+  /* rem-based scaling: the text-size control will change this value. */
+  font-size: 100%;
+}
+
+body {
+  @apply bg-bg font-sans text-ink antialiased;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 4px solid rgb(var(--brand));
+  outline-offset: 3px;
+  border-radius: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
