@@ -8,7 +8,7 @@ import { bestVoice, speaksDevanagari } from "./speech/capabilities";
 import { useSpeaker } from "./speech/useSpeaker";
 import { useVoiceLoop } from "./speech/useVoiceLoop";
 import type { MicError, SessionEnd } from "./speech/voiceLoop";
-import { parseCommand, siteById, type Contact } from "./engine";
+import { parseCommand, type Contact } from "./engine";
 import {
   answer,
   confirmCopy,
@@ -25,19 +25,19 @@ import {
   type Task,
 } from "./assistant/planner";
 import { opener, isMobileDevice } from "./actions/opener";
-import { whatsappHomeUrl } from "./actions/links";
 import { LanguageSwitcher } from "./components/LanguageSwitcher";
 import { CapabilityStatus } from "./components/CapabilityStatus";
 import { CommandBox } from "./components/CommandBox";
-import { CommandPanel, type Card, type Entry } from "./components/CommandPanel";
+import { CommandPanel, type Card, type CardLink, type Entry } from "./components/CommandPanel";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { ActionTiles, type Shortcut } from "./components/ActionTiles";
 import { BottomBar, type BarKey } from "./components/BottomBar";
+import { SettingsSheet } from "./components/SettingsSheet";
+import { HistorySheet } from "./components/HistorySheet";
+import { Icon } from "./components/Icon";
 import { ContactsScreen } from "./components/ContactsScreen";
 import { ReminderAlert } from "./components/ReminderAlert";
 import { MicArea, type Activity } from "./components/MicArea";
 import { MicIndicator } from "./components/MicIndicator";
-import { SettingsBar } from "./components/SettingsBar";
 import { VoiceSettings } from "./components/VoiceSettings";
 
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
@@ -90,7 +90,9 @@ export default function App() {
   const [confirmTask, setConfirmTask] = useState<Task | null>(null);
   const [heardInDialog, setHeardInDialog] = useState("");
   const [contactsOpen, setContactsOpen] = useState(false);
-  const [voicePanel, setVoicePanel] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [popupHelpSeen, setPopupHelpSeen] = useState<boolean>(() => readJSON("popupHelpSeen", false, isBool));
   const [alert, setAlert] = useState<Reminder | null>(null);
 
   const nextId = useRef(1);
@@ -133,7 +135,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = HTML_LANG[lang];
   }, [lang]);
-  const blocking = confirmTask !== null || contactsOpen || alert !== null;
+  const blocking = confirmTask !== null || contactsOpen || alert !== null || settingsOpen || historyOpen;
   useEffect(() => {
     shellRef.current?.toggleAttribute("inert", blocking);
   }, [blocking]);
@@ -168,15 +170,42 @@ export default function App() {
   /** Show text from the display table and speak the same message from the speech table. */
   const speakPair = useCallback((pick: (s: Strings) => string, force = false) => speaker.speak(pick(st), { force }), [speaker, st]);
 
+  /**
+   * Every link goes through opener.open. If the browser refuses (no recent tap,
+   * e.g. after a voice command), say so and show one big link: tapping it is
+   * the user gesture the browser wants. Never claim it opened.
+   */
   const openWithStatus = useCallback(
     (url: string, status: string): { ok: boolean; card: Card } => {
       const ok = opener.open(url);
-      const text = ok ? status : t.result.blocked;
-      const link = /^https?:/i.test(url) ? { url, label: t.panel.openLink } : undefined;
-      return { ok, card: { kind: "result", tone: ok ? "ok" : "warn", text, link } };
+      if (ok) return { ok, card: { kind: "result", tone: "ok", text: status } };
+      return {
+        ok,
+        card: {
+          kind: "result",
+          tone: "warn",
+          text: t.result.blocked,
+          link: { url, label: t.panel.openLink, status, required: true },
+          popupHelp: !popupHelpSeen && /^https?:/i.test(url),
+        },
+      };
     },
-    [t],
+    [popupHelpSeen, t],
   );
+
+  const onLinkOpened = useCallback(
+    (link: CardLink) => {
+      if (!link.status) return;
+      updateCard({ kind: "result", tone: "ok", text: link.status });
+    },
+    [updateCard],
+  );
+
+  const dismissPopupHelp = useCallback(() => {
+    setPopupHelpSeen(true);
+    writeJSON("popupHelpSeen", true);
+    setEntry((prev) => (prev && prev.card.kind === "result" ? { ...prev, card: { ...prev.card, popupHelp: false } } : prev));
+  }, []);
 
   const present = useCallback(
     (p: Plan, said: string | null, pressed: string | null = null, sp: Plan | null = null) => {
@@ -393,16 +422,10 @@ export default function App() {
 
   const onStart = (key: Starter, label: string) => run((c) => startFlow(key, c), label);
 
-  const shortcutPlan = (key: Shortcut, s: Strings): Plan => {
-    if (key === "status") return { kind: "open", understood: s.understood.whatsappStatus, url: whatsappHomeUrl(isMobileDevice()), status: s.result.whatsappStatus };
-    const site = siteById(key)!;
-    const status = key === "reels" ? s.result.reels : key === "shorts" ? s.result.shorts : s.result.opened(site.name);
-    return { kind: "open", understood: s.understood.site(site.name), url: site.url, status };
-  };
-  const onShortcut = (key: Shortcut, label: string) => run((c) => shortcutPlan(key, c.t), label);
+  const onBar = (key: BarKey, label: string) => onStart(key, label);
 
-  const onBar = (key: BarKey, label: string) => {
-    if (key !== "home") return onStart(key, label);
+  /** Logo button: clear the view and go back to the start. */
+  const goHome = () => {
     speaker.cancel();
     setPending(null);
     loop.endSession("done");
@@ -437,48 +460,37 @@ export default function App() {
         >
           {t.skipToMain}
         </a>
-        <div className={`pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-5 px-4 ${micState !== "off" ? "pt-20" : "pt-5"}`}>
-          <header className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <img src="/favicon.svg" alt="" className="h-11 w-11" />
-              <div>
-                <h1 className="text-3xl font-bold tracking-tight">SunoSaathi</h1>
-                <p className="text-lg text-muted">{t.tagline}</p>
+        <div className={`pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-4 ${micState !== "off" ? "pt-16" : "pt-3"}`}>
+          <header className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <button type="button" onClick={goHome} aria-label={`SunoSaathi — ${t.menu.home}`} className="flex min-h-[3rem] items-center gap-2 rounded-xl">
+                <img src="/favicon.svg" alt="" className="h-9 w-9" />
+                <h1 className="text-2xl font-bold tracking-tight">SunoSaathi</h1>
+              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen(true)}
+                  aria-label={t.menu.history(history.length)}
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-surface ring-1 ring-line"
+                >
+                  <Icon name="history" className="h-6 w-6" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label={t.menu.settings}
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-surface ring-1 ring-line"
+                >
+                  <Icon name="settings" className="h-6 w-6" />
+                </button>
               </div>
             </div>
             <LanguageSwitcher />
-            <CapabilityStatus caps={caps} />
-            <SettingsBar
-              speechOn={speechOn}
-              captionsOnly={captionsOnly}
-              brightness={brightness}
-              reminderCount={pendingReminders.length}
-              onSpeech={(on) => {
-                setSpeechOn(on);
-                if (on) setCaptionsOnly(false);
-              }}
-              onCaptions={setCaptionsOnly}
-              onResetBrightness={() => setBrightness(1)}
-              onContacts={() => setContactsOpen(true)}
-              onReminders={() => run((c) => remindersSummary(c), t.settings.reminders)}
-              onVoiceSettings={() => setVoicePanel((v) => !v)}
-            />
-            {voicePanel && (
-              <VoiceSettings
-                voices={voices}
-                current={voice}
-                preferredURI={voiceURI}
-                rate={rate}
-                hindiVoice={caps.hindiVoice}
-                onVoice={setVoiceURI}
-                onRate={setRate}
-                onPreview={() => speaker.speak(st.voice.sample, { force: true })}
-                onClose={() => setVoicePanel(false)}
-              />
-            )}
+            {(caps.limited || (lang !== "en" && caps.synthesis && !caps.hindiVoice)) && <CapabilityStatus caps={caps} />}
           </header>
 
-          <main id="main" className="flex flex-col gap-5">
+          <main id="main" className="flex flex-col gap-4">
             <MicArea
               available={caps.recognition}
               state={micState}
@@ -488,22 +500,21 @@ export default function App() {
               onStop={stopListening}
               onTalkNow={() => loop.beginSession()}
             />
-            <CommandBox ref={inputRef} onSubmit={handleText} />
             <CommandPanel
               entry={entry}
-              history={history}
               reminders={pendingReminders}
+              host={typeof window !== "undefined" ? window.location.host || "localhost" : "localhost"}
               onPickContact={onPickContact}
               onExample={handleText}
               onQuick={onQuick}
               onSave={onSave}
               onRemoveReminder={removeReminder}
+              onLinkOpened={onLinkOpened}
+              onDismissPopupHelp={dismissPopupHelp}
               formatWhen={(iso) => t.when(new Date(iso), new Date())}
             />
-            <ActionTiles onStart={onStart} onShortcut={onShortcut} />
+            <CommandBox ref={inputRef} onSubmit={handleText} />
           </main>
-
-          <footer className="border-t border-line pt-4 text-sm text-muted">{t.footerHonesty}</footer>
         </div>
         <BottomBar onPress={onBar} />
       </div>
@@ -544,6 +555,41 @@ export default function App() {
           }}
         />
       )}
+      {settingsOpen && (
+        <SettingsSheet
+          speechOn={speechOn}
+          captionsOnly={captionsOnly}
+          brightness={brightness}
+          reminderCount={pendingReminders.length}
+          onSpeech={(on) => {
+            setSpeechOn(on);
+            if (on) setCaptionsOnly(false);
+          }}
+          onCaptions={setCaptionsOnly}
+          onResetBrightness={() => setBrightness(1)}
+          onContacts={() => {
+            setSettingsOpen(false);
+            setContactsOpen(true);
+          }}
+          onReminders={() => {
+            setSettingsOpen(false);
+            run((c) => remindersSummary(c), t.settings.reminders);
+          }}
+          onClose={() => setSettingsOpen(false)}
+        >
+          <VoiceSettings
+            voices={voices}
+            current={voice}
+            preferredURI={voiceURI}
+            rate={rate}
+            hindiVoice={caps.hindiVoice}
+            onVoice={setVoiceURI}
+            onRate={setRate}
+            onPreview={() => speaker.speak(st.voice.sample, { force: true })}
+          />
+        </SettingsSheet>
+      )}
+      {historyOpen && <HistorySheet history={history} onClose={() => setHistoryOpen(false)} />}
       {alert && <ReminderAlert reminder={alert} onDismiss={() => setAlert(null)} />}
     </LangContext.Provider>
   );

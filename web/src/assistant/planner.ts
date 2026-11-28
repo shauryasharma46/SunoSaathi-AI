@@ -181,10 +181,8 @@ export function plan(o: ParseOutcome, ctx: PlanContext): Plan {
 
     case "open_site": {
       const site = meta.site ? siteById(meta.site) : undefined;
-      if (site) {
-        const status = site.id === "reels" ? r.reels : site.id === "shorts" ? r.shorts : r.opened(site.name);
-        return { kind: "open", understood: u.site(site.name), url: site.url, status };
-      }
+      if (site && (site.id === "shorts" || site.id === "reels" || site.id === "instagram")) return openSite(site.id, ctx);
+      if (site) return { kind: "open", understood: u.site(site.name), url: site.url, status: r.opened(site.name) };
       const name = result.query ?? "";
       return { kind: "open", understood: u.site(name), url: googleUrl(name), status: r.siteFallback(name) };
     }
@@ -227,29 +225,48 @@ export function plan(o: ParseOutcome, ctx: PlanContext): Plan {
 
 /* ------------------------------------------------- tile / button starters */
 
-export type Starter = "call" | "whatsapp" | "sms" | "youtube" | "google" | "maps" | "reminder" | "emergency";
+/** Bottom-bar buttons and other one-tap starts. */
+export type Starter =
+  | "call" | "whatsapp" | "youtube" | "shorts" | "reels" | "google" | "reminder" | "emergency"
+  | "sms" | "message" | "maps" | "instagram" | "status";
+
+/** One-tap opens: same plans the voice commands produce, so wording is identical. */
+function openSite(id: "shorts" | "reels" | "instagram", { t }: PlanContext): Plan {
+  const site = siteById(id)!;
+  const status = id === "reels" ? t.result.reels : id === "shorts" ? t.result.shorts : t.result.opened(site.name);
+  return { kind: "open", understood: t.understood.site(site.name), url: site.url, status };
+}
 
 export function startFlow(kind: Starter, ctx: PlanContext): Plan {
-  const { t } = ctx;
+  const { t, mobile } = ctx;
   switch (kind) {
     case "call":
-    case "whatsapp":
     case "sms":
       return planTask({ type: kind }, ctx);
+    case "message":
+      return planTask({ type: "whatsapp" }, ctx);
+    case "whatsapp":
+      return { kind: "open", understood: t.understood.whatsappOpen, url: whatsappHomeUrl(mobile), status: t.result.opened("WhatsApp") };
+    case "status":
+      return { kind: "open", understood: t.understood.whatsappStatus, url: whatsappHomeUrl(mobile), status: t.result.whatsappStatus };
+    case "youtube":
+      return { kind: "open", understood: t.understood.youtube(null), url: youtubeUrl(null), status: t.result.opened("YouTube") };
+    case "shorts":
+    case "reels":
+    case "instagram":
+      return openSite(kind, ctx);
     case "reminder":
       return planTask({ type: "reminder" }, ctx);
     case "emergency":
       return planTask({ type: "emergency" }, ctx);
-    case "youtube":
+    case "google":
       return {
         kind: "ask",
-        understood: t.understood.youtube(null),
-        question: t.ask.youtube,
-        pending: { ask: "youtube", tries: 0 },
-        quick: { label: t.ask.youtubeHome, url: youtubeUrl(null), status: t.result.opened("YouTube") },
+        understood: t.understood.google("…"),
+        question: t.ask.google,
+        pending: { ask: "google", tries: 0 },
+        quick: { label: t.ask.googleHome, url: siteById("google")!.url, status: t.result.opened("Google") },
       };
-    case "google":
-      return { kind: "ask", understood: t.understood.google("…"), question: t.ask.google, pending: { ask: "google", tries: 0 } };
     case "maps":
       return { kind: "ask", understood: t.understood.maps(null), question: t.ask.maps, pending: { ask: "maps", tries: 0 } };
   }

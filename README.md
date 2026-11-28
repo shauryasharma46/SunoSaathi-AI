@@ -42,10 +42,21 @@ Develop: `npm install`, `npm test`, `npm run build && npm start`.
 | "Brightness kam karo" / "badhao" | Dims the **app** only: "App ki screen dim ki hai. Phone ki brightness ke liye Settings kholiye." | Working (app only) |
 | "Mujhe bolkar nahi, screen par jawab do" | Captions-only: no speech, everything on screen | Working |
 
-Also: 8 big tiles (Call, WhatsApp, YouTube, Google, Maps, Reminder, Emergency 112, SMS), shortcuts
-(Instagram, Reels, Shorts, WhatsApp Status), a fixed bottom bar (Call, WhatsApp, YouTube, Home), a
-contacts screen (name, number, nicknames such as "bete" or "maa"), spoken replies with an on/off
-switch, live captions of your speech, and a history of earlier commands.
+The main screen is kept simple: a big status orb (mic) with the wake-word hint, the "You said / I
+understood / action card" area, the text box, and one bottom bar with the eight daily tasks —
+**Call, WhatsApp, YouTube, Shorts, Reels, Google, Reminder, Emergency** — each working by touch and by
+voice in Hindi, Hinglish and English. History and Settings (speech, captions-only, contacts,
+reminders, voice) sit behind two small buttons.
+
+### Pop-ups and links
+
+Browsers only let a page open a new tab, the dialler or the SMS app right after a real tap. After a
+voice command there is no tap, so SunoSaathi checks first (`navigator.userActivation`): if the browser
+would block it, the card says so, speaks "Yahan dabakar kholiye", and shows one big link — tapping it
+opens the page. The app never navigates its own tab. The first time a pop-up is blocked, a help card
+explains: Chrome address bar → pop-up icon → **Always allow** for this site, after which links open
+by themselves. Instagram Reels may ask you to log in; the app says so and never claims a particular
+Reel or Status was opened.
 
 ## Hands-free voice
 

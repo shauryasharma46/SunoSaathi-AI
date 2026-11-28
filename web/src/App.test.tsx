@@ -23,7 +23,8 @@ const card = () => screen.getByTestId("action-text");
 const dialog = () => screen.getByRole("alertdialog");
 const yes = () => fireEvent.click(within(dialog()).getByRole("button", { name: /^(Haan|हाँ|Yes)$/ }));
 const no = () => fireEvent.click(within(dialog()).getByRole("button", { name: /^(Nahi|नहीं|No)$/ }));
-const tiles = () => within(screen.getByRole("region", { name: /Kaam chuniye|काम चुनें|Choose a task/ }));
+const openSettings = () => fireEvent.click(screen.getByRole("button", { name: /^(Settings|सेटिंग)$/ }));
+const closeSheet = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^(Band karein|बंद करें|Close)$/ }));
 const bar = () => within(screen.getByRole("navigation"));
 const FORBIDDEN = /\bsent\b|bhej diya|भेज दिया|call ho gaya|call lag gaya|कॉल हो गया/i;
 
@@ -45,13 +46,12 @@ describe("main screen", () => {
     expect(screen.getByText("आप बोलो, फ़ोन समझे")).toBeInTheDocument();
   });
 
-  it("has 8 labelled tiles, 4 shortcuts and a 4-button bottom bar", () => {
+  it("one bottom bar with the 8 daily tasks; history and settings sit behind small buttons", () => {
     render(<App />);
-    for (const name of ["Call", "WhatsApp", "YouTube", "Google", "Raasta (Maps)", "Reminder", "Emergency 112", "SMS"]) {
-      expect(tiles().getAllByRole("button", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}$`) }).length).toBeGreaterThan(0);
-    }
-    for (const name of ["Instagram", "Reels", "Shorts", "WhatsApp Status"]) expect(tiles().getByRole("button", { name })).toBeInTheDocument();
-    expect(bar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Call", "WhatsApp", "YouTube", "Home"]);
+    expect(bar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Call", "WhatsApp", "YouTube", "Shorts", "Reels", "Google", "Reminder", "Emergency"]);
+    expect(screen.getByRole("button", { name: /Pichhle commands \(0\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
   it("the listen button is disabled and says why when recognition is unavailable", () => {
@@ -146,9 +146,9 @@ describe("calls", () => {
     expect(within(dialog()).getByRole("heading")).toHaveTextContent("Rahul ko call karein?");
   });
 
-  it("Call tile asks who; picking a contact confirms; a number by typing works too", () => {
+  it("Call button asks who; picking a contact confirms; a number by typing works too", () => {
     render(<App />);
-    fireEvent.click(tiles().getByRole("button", { name: "Call" }));
+    fireEvent.click(bar().getByRole("button", { name: "Call" }));
     expect(card()).toHaveTextContent("Kisko call karna hai?");
     fireEvent.click(within(screen.getByTestId("action-card")).getByRole("button", { name: "Sunita" }));
     expect(within(dialog()).getByRole("heading")).toHaveTextContent("Sunita ko call karein?");
@@ -194,18 +194,18 @@ describe("messages and emergency (always confirmed)", () => {
     expect(card()).toHaveTextContent("Messages app khul gaya hai, wahan Send dabayein.");
   });
 
-  it("SMS tile walks through who and what", () => {
+  it("SMS by voice walks through who and what", () => {
     render(<App />);
-    fireEvent.click(tiles().getByRole("button", { name: "SMS" }));
+    type("SMS bhejo");
     type("Rahul");
     type("Khaana kha liya?");
     yes();
     expect(openSpy).toHaveBeenCalledWith("sms:+919800000001?body=Khaana%20kha%20liya%3F");
   });
 
-  it("Emergency 112: tile and voice both confirm, then open the dialler with 112", () => {
+  it("Emergency: button and voice both confirm, then open the dialler with 112", () => {
     render(<App />);
-    fireEvent.click(tiles().getByRole("button", { name: "Emergency 112" }));
+    fireEvent.click(bar().getByRole("button", { name: "Emergency" }));
     expect(within(dialog()).getByRole("heading")).toHaveTextContent("112 par emergency call karein?");
     no();
     expect(openSpy).not.toHaveBeenCalled();
@@ -221,7 +221,7 @@ describe("opening sites and searches (no confirmation)", () => {
     ["YouTube kholo", "https://www.youtube.com/", "YouTube khul gaya hai."],
     ["Shorts kholo", "https://www.youtube.com/shorts", "YouTube Shorts khul gaya hai."],
     ["Insta kholo", "https://www.instagram.com/", "Instagram khul gaya hai."],
-    ["Reel kholo", "https://www.instagram.com/reels/", "Instagram ka Reels page khul gaya hai."],
+    ["Reel kholo", "https://www.instagram.com/reels/", "Instagram ka Reels page khul gaya hai. Instagram login maang sakta hai."],
     ["WhatsApp status kholo", "https://web.whatsapp.com/", "WhatsApp khul gaya hai. Neeche Status tab dabayiye."],
     ["Gmail kholo", "https://mail.google.com/", "Gmail khul gaya hai."],
     ["YouTube par Hanuman Chalisa chalao", "https://www.youtube.com/results?search_query=Hanuman%20Chalisa", "YouTube par “Hanuman Chalisa” khul gaya hai."],
@@ -237,43 +237,84 @@ describe("opening sites and searches (no confirmation)", () => {
     expect(card()).toHaveTextContent(status);
   });
 
-  it("when the browser blocks the tab, it says so and offers a button", () => {
+  it("blocked popup: says so, offers one big link, shows the one-time Chrome help, never navigates", () => {
     openSpy.mockReturnValue(false);
     render(<App />);
     type("YouTube kholo");
-    expect(card()).toHaveTextContent("Browser ne naya tab rok diya.");
-    expect(screen.getByRole("link", { name: "Yahan dabakar kholiye" })).toHaveAttribute("href", "https://www.youtube.com/");
+    expect(card()).toHaveTextContent("Browser ne apne aap kholne nahi diya. Yahan dabakar kholiye.");
+    const link = screen.getByTestId("open-link");
+    expect(link).toHaveTextContent("Yahan dabakar kholiye");
+    expect(link).toHaveAttribute("href", "https://www.youtube.com/");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByTestId("popup-help")).toHaveTextContent("Always allow");
+    fireEvent.click(link);
+    expect(card()).toHaveTextContent("YouTube khul gaya hai.");
+    type("Shorts kholo");
+    expect(screen.getByTestId("popup-help")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Samajh gaya" }));
+    expect(screen.queryByTestId("popup-help")).not.toBeInTheDocument();
+    type("Reels kholo");
+    expect(screen.queryByTestId("popup-help")).not.toBeInTheDocument();
   });
 
-  it("YouTube, Google and Maps tiles ask, then open", () => {
+  it("a dialler blocked after a voice Haan gets a tap-to-open link with an honest status", () => {
+    openSpy.mockReturnValue(false);
     render(<App />);
-    fireEvent.click(tiles().getByRole("button", { name: "YouTube" }));
-    expect(card()).toHaveTextContent("YouTube par kya chalana hai?");
-    type("Kishore Kumar ke gaane");
-    expect(openSpy).toHaveBeenLastCalledWith("https://www.youtube.com/results?search_query=Kishore%20Kumar%20ke%20gaane");
-    fireEvent.click(tiles().getByRole("button", { name: "Google" }));
+    type("Rahul ko call karo");
+    yes();
+    const link = screen.getByTestId("open-link");
+    expect(link).toHaveAttribute("href", "tel:+919800000001");
+    expect(link).not.toHaveAttribute("target");
+    expect(card().textContent).not.toMatch(/Dialler khul gaya/);
+    fireEvent.click(link);
+    expect(card()).toHaveTextContent("Dialler khul gaya hai — Rahul.");
+  });
+
+  it("Google button asks, then searches; Maps by voice asks where", () => {
+    render(<App />);
+    fireEvent.click(bar().getByRole("button", { name: "Google" }));
+    expect(card()).toHaveTextContent("Google par kya search karna hai?");
     type("aaj ka cricket score");
     expect(openSpy).toHaveBeenLastCalledWith("https://www.google.com/search?q=aaj%20ka%20cricket%20score");
-    fireEvent.click(tiles().getByRole("button", { name: "Raasta (Maps)" }));
+    type("raasta batao");
+    expect(card()).toHaveTextContent("Kahan jaana hai?");
     type("AIIMS Delhi");
     expect(openSpy).toHaveBeenLastCalledWith("https://www.google.com/maps/dir/?api=1&destination=AIIMS%20Delhi");
   });
 
-  it("YouTube tile quick button opens YouTube home", () => {
+  it("Google quick button opens Google home", () => {
     render(<App />);
-    fireEvent.click(bar().getByRole("button", { name: "YouTube" }));
-    fireEvent.click(screen.getByRole("button", { name: "Bas YouTube kholo" }));
-    expect(openSpy).toHaveBeenCalledWith("https://www.youtube.com/");
+    fireEvent.click(bar().getByRole("button", { name: "Google" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bas Google kholo" }));
+    expect(openSpy).toHaveBeenCalledWith("https://www.google.com/");
   });
 
   it.each([
-    ["Instagram", "https://www.instagram.com/"],
-    ["Reels", "https://www.instagram.com/reels/"],
-    ["Shorts", "https://www.youtube.com/shorts"],
-    ["WhatsApp Status", "https://web.whatsapp.com/"],
-  ])("shortcut %s", (name, url) => {
+    ["Call", null, "Kisko call karna hai?"],
+    ["WhatsApp", "https://web.whatsapp.com/", "WhatsApp khul gaya hai."],
+    ["YouTube", "https://www.youtube.com/", "YouTube khul gaya hai."],
+    ["Shorts", "https://www.youtube.com/shorts", "YouTube Shorts khul gaya hai."],
+    ["Reels", "https://www.instagram.com/reels/", "Instagram ka Reels page khul gaya hai."],
+    ["Google", null, "Google par kya search karna hai?"],
+    ["Reminder", null, "Kab yaad dilaun?"],
+  ])("bottom bar %s does its basic task", (name, url, text) => {
     render(<App />);
-    fireEvent.click(tiles().getByRole("button", { name }));
+    fireEvent.click(bar().getByRole("button", { name }));
+    if (url) expect(openSpy).toHaveBeenCalledWith(url);
+    else expect(openSpy).not.toHaveBeenCalled();
+    expect(card()).toHaveTextContent(text);
+    expect(screen.getByTestId("you-said")).toHaveTextContent(name);
+  });
+
+  it.each([
+    ["Insta kholo", "https://www.instagram.com/"],
+    ["स्टेटस दिखाओ", "https://web.whatsapp.com/"],
+    ["रील्स खोलो", "https://www.instagram.com/reels/"],
+    ["शॉर्ट्स चलाओ", "https://www.youtube.com/shorts"],
+    ["किशोर कुमार का गाना यूट्यूब पर लगाओ", "https://www.youtube.com/results?search_query=" + encodeURIComponent("किशोर कुमार का गाना")],
+  ])("Hindi voice/typed: %s", (text, url) => {
+    render(<App />);
+    type(text);
     expect(openSpy).toHaveBeenCalledWith(url);
   });
 });
@@ -296,9 +337,9 @@ describe("reminders", () => {
     expect(card()).toHaveTextContent("Aapke 1 reminder hain: kal subah 7:00 baje — dawa");
   });
 
-  it("Reminder tile asks when", () => {
+  it("Reminder button asks when", () => {
     render(<App />);
-    fireEvent.click(tiles().getByRole("button", { name: "Reminder" }));
+    fireEvent.click(bar().getByRole("button", { name: "Reminder" }));
     expect(card()).toHaveTextContent("Kab yaad dilaun?");
     type("shaam 6 baje BP ki dawa");
     expect(within(dialog()).getByText("aaj shaam 6:00 baje")).toBeInTheDocument();
@@ -361,24 +402,30 @@ describe("modes", () => {
   it("'bolkar nahi, screen par jawab do' turns on captions-only", () => {
     render(<App />);
     type("Mujhe bolkar nahi, screen par jawab do");
-    expect(screen.getByRole("switch", { name: /Sirf captions/ })).toHaveAttribute("aria-checked", "true");
     expect(card()).toHaveTextContent("Ab jawab sirf screen par dikhenge.");
+    openSettings();
+    expect(screen.getByRole("switch", { name: /Sirf captions/ })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("history keeps earlier commands; Home clears the view", () => {
+  it("only the latest command is on screen; history opens behind a button; the logo goes home", () => {
     render(<App />);
     type("Abhi kitna time hua hai?");
     type("YouTube kholo");
-    expect(screen.getByText("Pichhle commands (1)")).toBeInTheDocument();
-    fireEvent.click(bar().getByRole("button", { name: "Home" }));
+    expect(screen.getAllByTestId("action-card")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Pichhle commands (1)" }));
+    const sheet = within(screen.getByTestId("history"));
+    expect(sheet.getByText("“Abhi kitna time hua hai?”")).toBeInTheDocument();
+    closeSheet();
+    fireEvent.click(screen.getByRole("button", { name: /SunoSaathi — Home/ }));
     expect(screen.queryByTestId("action-card")).not.toBeInTheDocument();
-    expect(screen.getByText("Pichhle commands (2)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pichhle commands (2)" })).toBeInTheDocument();
   });
 });
 
 describe("contacts screen", () => {
   it("lists demo contacts as Demo, adds a contact with a nickname, and the nickname works", () => {
     render(<App />);
+    openSettings();
     fireEvent.click(screen.getByRole("button", { name: /Contacts/ }));
     const d = within(screen.getByRole("dialog"));
     expect(d.getAllByText("Demo")).toHaveLength(3);
@@ -501,7 +548,9 @@ describe("talking back (text-to-speech)", () => {
   it("captions-only silences speech", () => {
     const synth = installSynth();
     render(<App />);
+    openSettings();
     fireEvent.click(screen.getByRole("switch", { name: /Sirf captions/ }));
+    closeSheet();
     synth.speak.mockClear();
     type("Abhi kitna time hua hai?");
     expect(synth.speak).not.toHaveBeenCalled();
@@ -510,7 +559,7 @@ describe("talking back (text-to-speech)", () => {
   it("voice settings: choose a voice, change speed, preview", () => {
     const synth = installSynth();
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /Awaaz settings/ }));
+    openSettings();
     const panel = within(screen.getByTestId("voice-settings"));
     fireEvent.change(panel.getByLabelText("Awaaz"), { target: { value: "Lekha" } });
     fireEvent.change(panel.getByLabelText(/Raftaar/), { target: { value: "1.1" } });

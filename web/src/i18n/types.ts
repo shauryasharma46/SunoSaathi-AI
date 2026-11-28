@@ -100,29 +100,37 @@ export interface Strings {
     youPressed: string;
     understood: string;
     idleHint: string;
-    history: (n: number) => string;
     waitingConfirm: string;
     openLink: string;
   };
 
-  tiles: {
-    title: string;
+  /** The one bottom bar of daily tasks. */
+  bar: {
+    label: string;
     call: string;
     whatsapp: string;
     youtube: string;
+    shorts: string;
+    reels: string;
     google: string;
-    maps: string;
     reminder: string;
     emergency: string;
-    sms: string;
-    shortcuts: string;
-    instagram: string;
-    reels: string;
-    shorts: string;
-    status: string;
   };
 
-  bar: { label: string; call: string; whatsapp: string; youtube: string; home: string };
+  menu: {
+    history: (n: number) => string;
+    noHistory: string;
+    settings: string;
+    close: string;
+    home: string;
+  };
+
+  /** One-time help when the browser blocks a new tab. */
+  popup: {
+    title: string;
+    body: (host: string) => string;
+    ok: string;
+  };
 
   labels: { opensApp: string; demo: string };
 
@@ -165,6 +173,7 @@ export interface Strings {
     youtube: string;
     youtubeHome: string;
     google: string;
+    googleHome: string;
     maps: string;
   };
 

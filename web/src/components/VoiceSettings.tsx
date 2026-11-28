@@ -10,7 +10,7 @@ interface Props {
   onVoice: (uri: string | null) => void;
   onRate: (rate: number) => void;
   onPreview: () => void;
-  onClose: () => void;
+  onClose?: () => void;
 }
 
 /** Choose a voice, change speed, preview. Honest notice when no Hindi voice is installed. */
@@ -23,9 +23,11 @@ export function VoiceSettings({ voices, current, preferredURI, rate, hindiVoice,
         <h2 id="voice-settings-title" className="text-xl font-bold">
           {t.voice.settings}
         </h2>
-        <button type="button" onClick={onClose} className="min-h-[3rem] rounded-xl px-4 font-semibold ring-1 ring-line">
-          {t.voice.close}
-        </button>
+        {onClose && (
+          <button type="button" onClick={onClose} className="min-h-[3rem] rounded-xl px-4 font-semibold ring-1 ring-line">
+            {t.voice.close}
+          </button>
+        )}
       </div>
 
       {lang !== "en" && !hindiVoice && (

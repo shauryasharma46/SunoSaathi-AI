@@ -1,16 +1,42 @@
 /**
- * The single place that navigates away from SunoSaathi. Kept as an object so
- * tests can replace `open` and assert exactly which URL would be opened.
+ * The single place that opens anything outside SunoSaathi. It never navigates
+ * the app's own tab.
  *
- * Returns false when a new tab was blocked (browsers block window.open that is
- * not triggered by a click, e.g. after a voice command). The UI then says so
- * and shows a button instead of pretending the page opened.
+ * Browsers only allow opening a tab, the dialler or the SMS app right after a
+ * real click or key press ("user activation"). After a voice command there is
+ * none, so window.open returns null and tel:/sms: are silently ignored. We
+ * check first and return false instead of pretending; the UI then shows a big
+ * "Yahan dabakar kholiye" link, and tapping it is the user activation.
  */
+
+type NavigatorWithActivation = Navigator & { userActivation?: { isActive: boolean } };
+
+/** True when the browser would currently allow opening something. Unknown support counts as allowed. */
+export function hasUserActivation(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = (navigator as NavigatorWithActivation).userActivation;
+  return ua ? ua.isActive : true;
+}
+
+export const isAppLink = (url: string) => /^(tel|sms|mailto):/i.test(url);
+
+function clickAnchor(url: string): void {
+  const a = document.createElement("a");
+  a.href = url;
+  a.rel = "noopener noreferrer";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 export const opener = {
+  /** Returns true only when the browser accepted the request. */
   open(url: string): boolean {
-    const sameTab = /^(tel|sms):/i.test(url);
-    if (sameTab) {
-      window.location.href = url;
+    if (isAppLink(url)) {
+      // tel:/sms: give no feedback at all, so only try when it can work.
+      if (!hasUserActivation()) return false;
+      clickAnchor(url);
       return true;
     }
     const w = window.open(url, "_blank");
