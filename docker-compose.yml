@@ -1,0 +1,11 @@
+services:
+  sunosaathi:
+    build: .
+    image: sunosaathi:local
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. Empty by default: the app runs fully on the keyless rule-based engine.
+      # Set it in your shell (never commit it). No .env file is required.
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    restart: unless-stopped
