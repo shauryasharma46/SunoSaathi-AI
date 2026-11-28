@@ -1,4 +1,4 @@
-import { tokenize } from "./normalize";
+import { joinSplitWords, keyOf, tokenize } from "./normalize";
 import { conceptsFor, SPLIT_KEYS, STOP_KEYS, type Concept } from "./lexicon";
 import { matchContact, type ContactMatch, type TaggedToken } from "./contacts";
 import { parseTime } from "./time";
@@ -41,8 +41,13 @@ function messageAfter(text: string, split: TaggedToken | undefined): string | nu
   return body.length ? body.slice(0, MAX_INPUT_LENGTH) : null;
 }
 
+/** Verbs that mean "play this" — with no app named, the media goes to a YouTube search. */
+const MEDIA_VERBS = new Set(
+  ["chalao", "chala", "chalaiye", "bajao", "baja", "sunao", "suna", "lagao", "laga", "play", "चलाओ", "चला", "चलाइए", "बजाओ", "बजा", "सुनाओ", "सुना", "लगाओ", "लगा"].map(keyOf),
+);
+
 export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
-  const text = input.trim().slice(0, MAX_INPUT_LENGTH);
+  const text = joinSplitWords(input.trim()).slice(0, MAX_INPUT_LENGTH);
   const baseTokens = tokenize(text);
   const tokens: TaggedToken[] = baseTokens.map((t) => ({ ...t, concepts: conceptsFor(t.key) }));
   const language = detectLanguage(baseTokens, ctx.uiLang);
@@ -139,6 +144,8 @@ export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
 
   // 9. WhatsApp status / web. WhatsApp has no direct status link; the UI says so.
   if (has(head, "WHATSAPP") && has(head, "STATUS")) return done("open_whatsapp", 0.95, { query: "status" });
+  // "स्टेटस दिखाओ" / "status kholo" on its own means WhatsApp status.
+  if (has(head, "STATUS") && hasAny(head, ["OPEN", "PLAY", "ANSWER"])) return done("open_whatsapp", 0.85, { query: "status" });
   if (has(head, "WHATSAPP") && has(head, "WEB")) {
     meta.site = "whatsapp_web";
     return done("open_site", 0.95, { query: "whatsapp_web" });
@@ -176,6 +183,12 @@ export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
   if (has(head, "TIME_WORD") && hasAny(head, ["QUESTION", "NOW"])) return done("ask_time", 0.95);
   if (has(head, "DAY_WORD") && hasAny(head, ["QUESTION", "TODAY"])) return done("ask_date", 0.95);
   if (has(head, "HELP") || (has(head, "CAN") && hasAny(head, ["QUESTION", "WH"]))) return done("help", 0.9);
+
+  // 14b. "Hanuman Chalisa chalao" / "किशोर कुमार के गाने बजाओ": media with no app named -> YouTube search.
+  if (head.some((t) => MEDIA_VERBS.has(t.key))) {
+    const query = extractPhrase(head, (t) => tagged(t, ["PLAY", "OPEN"]));
+    if (query) return done("open_youtube", 0.85, { query });
+  }
 
   // 15. General questions (weather, news, facts): never invent an answer, open a search instead.
   if (hasAny(head, ["INFO", "WH", "QUESTION"])) {

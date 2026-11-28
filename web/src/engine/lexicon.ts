@@ -11,17 +11,26 @@ export type Concept =
   | "EMERGENCY" | "BRIGHTNESS" | "DIM" | "UP" | "DOWN" | "HELP" | "CAN" | "INFO" | "NUMBER";
 
 const LEXICON: Record<Concept, string[]> = {
-  CALL: ["call", "kol", "caal", "कॉल", "काल", "phone", "fone", "फ़ोन", "फोन", "dial", "ring", "milao", "मिलाओ"],
+  CALL: ["call", "kol", "caal", "कॉल", "काल", "कोल", "phone", "fone", "फ़ोन", "फोन", "dial", "ring", "milao", "मिलाओ", "मिला"],
   MESSAGE: ["message", "msg", "massage", "mesej", "messej", "मैसेज", "मेसेज", "मेसेज़", "संदेश", "sandesh"],
   SMS: ["sms", "एसएमएस", "textmessage"],
   SEND: ["bhejo", "bhej", "bhejna", "bhejiye", "bhejdo", "send", "भेजो", "भेज", "भेजना", "भेजिए", "भेजिये", "bolo", "batao", "bata", "tell", "बोलो", "बताओ", "बता"],
-  WHATSAPP: ["whatsapp", "watsapp", "whatsap", "watsap", "vatsap", "व्हाट्सऐप", "व्हाट्सएप", "वॉट्सऐप", "वाट्सएप", "व्हाट्सअप", "वॉट्सएप"],
-  STATUS: ["status", "स्टेटस", "stetas"],
+  WHATSAPP: [
+    "whatsapp", "watsapp", "whatsap", "watsap", "vatsap", "whatsaap", "watsaap",
+    "व्हाट्सऐप", "व्हाट्सएप", "वॉट्सऐप", "वॉट्सएप", "वाट्सएप", "वाट्सऐप", "व्हाट्सअप", "व्हाट्सप्प", "व्हाट्सएप्प", "व्हाटसएप", "वाट्सअप",
+  ],
+  STATUS: ["status", "stetas", "स्टेटस", "स्टेट्स", "स्टैटस"],
   WEB: ["web", "वेब"],
-  OPEN: ["kholo", "khol", "kholiye", "open", "खोलो", "खोल", "खोलिए", "chalu", "चालू", "start", "launch", "kholna", "खोलना"],
-  YOUTUBE: ["youtube", "yutub", "utube", "यूट्यूब", "यूटूब", "यूट्यूब"],
-  PLAY: ["chalao", "chala", "chalaiye", "play", "sunao", "bajao", "lagao", "चलाओ", "चलाइए", "सुनाओ", "बजाओ", "लगाओ", "dikhao", "दिखाओ"],
-  GOOGLE: ["google", "gugal", "googal", "गूगल"],
+  OPEN: [
+    "kholo", "khol", "kholiye", "kholen", "kholdo", "open", "kholna", "chalu", "start", "launch",
+    "खोलो", "खोल", "खोलिए", "खोलिये", "खोलें", "खोलना", "चालू",
+  ],
+  YOUTUBE: ["youtube", "yutub", "utube", "यूट्यूब", "यूटूब", "यूटयूब", "युट्यूब", "यूट्यूब"],
+  PLAY: [
+    "chalao", "chala", "chalaiye", "play", "sunao", "suna", "bajao", "baja", "lagao", "laga", "dikhao", "dikha",
+    "चलाओ", "चला", "चलाइए", "चलाइये", "सुनाओ", "सुना", "बजाओ", "बजा", "लगाओ", "लगा", "दिखाओ", "दिखा", "दिखाइए",
+  ],
+  GOOGLE: ["google", "gugal", "googal", "gogal", "गूगल", "गुगल"],
   SEARCH: ["search", "sarch", "serch", "सर्च", "khojo", "khoj", "खोजो", "खोज", "dhundo", "dhoondho", "dhundho", "ढूंढो", "ढूँढो", "find", "lookup"],
   MAPS: ["raasta", "rasta", "rastaa", "रास्ता", "route", "directions", "direction", "map", "maps", "naksha", "नक्शा", "navigate", "navigation", "मैप", "मैप्स"],
   GO: ["jaun", "jaaun", "jau", "jayein", "jaayein", "jaye", "jaaye", "pahunchu", "जाऊं", "जाऊँ", "जाएं", "जाएँ", "जाए", "पहुंचूं"],
