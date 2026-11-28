@@ -1,0 +1,78 @@
+import { keyOf, levenshtein } from "./normalize";
+
+/**
+ * Concept lexicon. Every variant (Roman or Devanagari) goes through the same
+ * key pipeline as user input, so "व्हाट्सऐप" and "WhatsApp" meet in key space.
+ */
+export type Concept =
+  | "CALL" | "MESSAGE" | "SEND" | "WHATSAPP" | "OPEN" | "YOUTUBE" | "PLAY"
+  | "GOOGLE" | "SEARCH" | "REMIND" | "TIME_WORD" | "DAY_WORD" | "QUESTION"
+  | "NOW" | "TODAY" | "YES" | "NO" | "NEG" | "SPEAK" | "SCREEN" | "ANSWER" | "ONLY";
+
+const LEXICON: Record<Concept, string[]> = {
+  CALL: ["call", "kol", "caal", "कॉल", "काल", "phone", "fone", "फ़ोन", "फोन", "dial", "ring"],
+  MESSAGE: ["message", "msg", "massage", "mesej", "messej", "मैसेज", "मेसेज", "मेसेज़", "संदेश", "sandesh", "sms"],
+  SEND: ["bhejo", "bhej", "bhejna", "bhejiye", "bhejdo", "send", "भेजो", "भेज", "भेजना", "भेजिए", "भेजिये", "bolo", "bol do", "batao", "bata", "tell", "बोलो", "बताओ", "बता"],
+  WHATSAPP: ["whatsapp", "watsapp", "whatsap", "watsap", "vatsap", "व्हाट्सऐप", "व्हाट्सएप", "वॉट्सऐप", "वाट्सएप", "व्हाट्सअप", "वॉट्सएप"],
+  OPEN: ["kholo", "khol", "kholiye", "open", "खोलो", "खोल", "खोलिए", "chalu", "चालू", "start", "launch"],
+  YOUTUBE: ["youtube", "yutub", "utube", "यूट्यूब", "यूटूब", "यूट्यूब"],
+  PLAY: ["chalao", "chala", "chalaiye", "play", "sunao", "bajao", "lagao", "चलाओ", "चलाइए", "सुनाओ", "बजाओ", "लगाओ"],
+  GOOGLE: ["google", "gugal", "googal", "गूगल"],
+  SEARCH: ["search", "sarch", "serch", "सर्च", "khojo", "khoj", "खोजो", "खोज", "dhundo", "dhoondho", "dhundho", "ढूंढो", "ढूँढो", "find", "lookup"],
+  REMIND: ["yaad", "याद", "remind", "reminder", "rimaindar", "रिमाइंडर", "alarm", "अलार्म"],
+  TIME_WORD: ["time", "taim", "टाइम", "samay", "समय", "baje", "बजे", "bajaa", "बजा", "clock", "ghadi"],
+  DAY_WORD: ["din", "दिन", "day", "date", "tarikh", "tareekh", "तारीख", "तारीख़", "vaar", "वार"],
+  QUESTION: ["kitna", "kitne", "kitni", "kya", "kaun", "kaunsa", "konsa", "what", "whats", "which", "कितना", "कितने", "कितनी", "क्या", "कौन", "कौनसा", "batao", "bataiye", "बताओ", "बताइए", "tell"],
+  NOW: ["abhi", "अभी", "now", "current"],
+  TODAY: ["aaj", "आज", "today"],
+  YES: ["haan", "han", "ha", "haa", "yes", "yeah", "yep", "ok", "okay", "theek", "thik", "हाँ", "हां", "हा", "ठीक", "sahi", "सही", "confirm", "bilkul", "बिल्कुल"],
+  NO: ["nahi", "nahin", "nai", "nhi", "no", "nope", "cancel", "mat", "रहने", "rehne", "rahne", "नहीं", "नही", "मत", "stop", "ruko", "रुको"],
+  NEG: ["nahi", "nahin", "nhi", "no", "not", "dont", "mat", "band", "off", "without", "नहीं", "नही", "मत", "बंद", "bina", "बिना"],
+  SPEAK: ["bolkar", "bolke", "bolakar", "speak", "speaking", "voice", "awaaz", "awaz", "aawaz", "आवाज़", "आवाज", "बोलकर", "बोलके", "audio", "sunakar", "सुनाकर", "talk"],
+  SCREEN: ["screen", "skrin", "स्क्रीन", "likhkar", "likh", "लिखकर", "text", "caption", "captions", "कैप्शन", "subtitle"],
+  ANSWER: ["jawab", "javab", "जवाब", "answer", "reply", "show", "dikhao", "दिखाओ", "display"],
+  ONLY: ["only", "sirf", "सिर्फ", "keval", "केवल", "bas"],
+};
+
+interface Entry {
+  key: string;
+  concept: Concept;
+}
+
+const ENTRIES: Entry[] = (Object.keys(LEXICON) as Concept[]).flatMap((concept) =>
+  LEXICON[concept].map((variant) => ({ key: keyOf(variant), concept })),
+);
+
+const EXACT = new Map<string, Set<Concept>>();
+for (const e of ENTRIES) {
+  if (!EXACT.has(e.key)) EXACT.set(e.key, new Set());
+  EXACT.get(e.key)!.add(e.concept);
+}
+
+/** Exact key match, plus edit distance 1 for keys of 5+ characters (catches "watsep", "messeg"). */
+export function conceptsFor(key: string): Set<Concept> {
+  const found = new Set(EXACT.get(key) ?? []);
+  if (key.length >= 5) {
+    for (const e of ENTRIES) {
+      if (e.key.length >= 5 && !found.has(e.concept) && levenshtein(key, e.key) <= 1) found.add(e.concept);
+    }
+  }
+  return found;
+}
+
+/** Grammatical glue: ignored when extracting names, subjects and queries. */
+const STOP_WORDS = [
+  "par", "pe", "per", "पर", "पे", "on", "in", "at", "mein", "me", "mai", "में", "se", "से",
+  "karo", "kar", "karna", "kariye", "kijiye", "करो", "कर", "करना", "कीजिए", "करिए", "do", "दो", "dena", "देना",
+  "the", "a", "an", "for", "to", "of", "about", "my", "me", "is", "it", "its", "and", "with",
+  "ko", "को", "mujhe", "मुझे", "mera", "meri", "mere", "मेरा", "मेरी", "मेरे", "liye", "लिए",
+  "ka", "ki", "ke", "का", "की", "के", "hai", "है", "hain", "हैं", "dilana", "दिलाना", "dilao", "दिलाओ",
+  "dila", "dilaiye", "दिलाइए", "set", "ek", "एक", "please", "wala", "wali", "वाला", "वाली", "kuch", "कुछ",
+];
+export const STOP_KEYS = new Set(STOP_WORDS.map(keyOf));
+
+/** Separators that introduce message content: "...bhejo ki <message>" / "...that <message>". */
+export const SPLIT_KEYS = new Set(["ki", "कि", "that", "saying"].map(keyOf));
+
+/** Words that point at a recipient: "Rahul ko", "to Rahul". */
+export const RECIPIENT_KEYS = new Set(["ko", "को", "to"].map(keyOf));
