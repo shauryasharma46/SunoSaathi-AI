@@ -36,6 +36,8 @@ import { SettingsSheet } from "./components/SettingsSheet";
 import { HistorySheet } from "./components/HistorySheet";
 import { Icon } from "./components/Icon";
 import { ContactsScreen } from "./components/ContactsScreen";
+import { EarphoneBanner } from "./components/EarphoneTip";
+import { detectBluetoothInput } from "./speech/bluetooth";
 import { ReminderAlert } from "./components/ReminderAlert";
 import { MicArea, type Activity } from "./components/MicArea";
 import { MicIndicator } from "./components/MicIndicator";
@@ -107,6 +109,9 @@ export default function App() {
   const [contactsOpen, setContactsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Bluetooth earphone tip: shown once, only as advice; no setting changes by itself.
+  const [btTipSeen, setBtTipSeen] = useState<boolean>(() => readJSON("btTipSeen", false, isBool));
+  const [btDevice, setBtDevice] = useState<string | null>(null);
   const [popupHelpSeen, setPopupHelpSeen] = useState<boolean>(() => readJSON("popupHelpSeen", false, isBool));
   const [alert, setAlert] = useState<Reminder | null>(null);
 
@@ -466,6 +471,27 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [alert, caps.recognition, confirmTask, contactsOpen, historyOpen, loop, micState, profile, settingsOpen, stopListening, t]);
 
+  /* ------------------------------------------- Bluetooth earphone tip */
+  // Device labels exist only after mic permission, so look whenever the mic state changes while it
+  // is on (wake word or listening), and again if an audio device is plugged in while the app is open.
+  const micListening = micState !== "off";
+  useEffect(() => {
+    if (btTipSeen || btDevice) return;
+    let alive = true;
+    const check = () => void detectBluetoothInput().then((label) => alive && label && setBtDevice(label));
+    if (micListening) check();
+    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    md?.addEventListener?.("devicechange", check);
+    return () => {
+      alive = false;
+      md?.removeEventListener?.("devicechange", check);
+    };
+  }, [btDevice, btTipSeen, micListening, micState]);
+  const dismissBtTip = useCallback(() => {
+    setBtTipSeen(true);
+    writeJSON("btTipSeen", true);
+  }, []);
+
   /* ------------------------------------------- announcements and focus */
   // One live region announces every state; screen-reader mode adds mic changes and moves focus to results.
   useEffect(() => {
@@ -593,6 +619,17 @@ export default function App() {
           </header>
 
           <main id="main" tabIndex={-1} className="flex flex-col gap-4 outline-none">
+            {btDevice && !btTipSeen && (
+              <EarphoneBanner
+                device={btDevice}
+                speechOn={speechOn && !captionsOnly}
+                onDismiss={dismissBtTip}
+                onSpeechOff={() => {
+                  setSpeechOn(false);
+                  dismissBtTip();
+                }}
+              />
+            )}
             <MicArea
               available={caps.recognition}
               state={micState}

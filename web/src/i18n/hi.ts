@@ -65,6 +65,13 @@ export const hi: Strings = {
     reminders: "रिमाइंडर",
     earphone: "ईयरफ़ोन मोड",
     earphoneDesc: "ब्लूटूथ ईयरफ़ोन पर आवाज़ टूट रही हो तो चालू करें। जवाब छोटे बोले जाते हैं और माइक थोड़ी देर बाद खुलता है। पूरा जवाब स्क्रीन पर रहता है।",
+    speechDesc: "बंद करने पर जवाब सिर्फ़ स्क्रीन पर लिखा आता है। ईयरफ़ोन में आवाज़ ख़राब हो तो इसे बंद करें।",
+    earphoneTipTitle: "ईयरफ़ोन टिप",
+    earphoneTip: "Bluetooth ईयरफ़ोन में आवाज़ ख़राब हो तो Mac/फ़ोन की Sound सेटिंग में Input को built-in माइक्रोफ़ोन पर रखें, Output ईयरफ़ोन पर।",
+    earphoneTipMac: "Mac: System Settings → Sound → Input → MacBook Microphone. SunoSaathi ख़ुद माइक नहीं चुन सकता, इसलिए यह सेटिंग आपको बदलनी होगी।",
+    btDetected: (d) => `आपका माइक Bluetooth ईयरफ़ोन लगता है (${d})।`,
+    btSpeechOff: "बोलकर जवाब बंद करें (सिर्फ़ स्क्रीन पर)",
+    btOk: "ठीक है",
     spokenNow: "बोल रहा हूँ",
   },
 

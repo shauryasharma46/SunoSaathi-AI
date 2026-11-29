@@ -98,6 +98,15 @@ export interface Strings {
     /** Earphone mode switch: name and an honest one-line description. */
     earphone: string;
     earphoneDesc: string;
+    /** Under the spoken-replies switch: off means replies only on screen. */
+    speechDesc: string;
+    earphoneTipTitle: string;
+    earphoneTip: string;
+    earphoneTipMac: string;
+    /** Banner title when the default mic looks like Bluetooth earphones (device label as text). */
+    btDetected: (device: string) => string;
+    btSpeechOff: string;
+    btOk: string;
     /** Label for the on-screen caption of what is being spoken. */
     spokenNow: string;
   };

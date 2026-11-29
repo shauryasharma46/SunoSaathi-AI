@@ -65,6 +65,13 @@ export const hinglish: Strings = {
     reminders: "Reminders",
     earphone: "Earphone mode",
     earphoneDesc: "Bluetooth earphone par awaaz toot rahi ho to on karein. Jawab chhote bole jaate hain aur mic thodi der baad khulta hai. Poora jawab screen par rehta hai.",
+    speechDesc: "Band karne par jawab sirf screen par likha aata hai. Earphone mein awaaz kharab ho to ise band karein.",
+    earphoneTipTitle: "Earphone tip",
+    earphoneTip: "Bluetooth earphone mein awaaz kharab ho to Mac/phone ki Sound settings mein Input ko built-in microphone par rakhein, Output earphone par.",
+    earphoneTipMac: "Mac: System Settings → Sound → Input → MacBook Microphone. SunoSaathi khud mic nahi chun sakta, isliye yeh setting aapko badalni hogi.",
+    btDetected: (d) => `Aapka mic Bluetooth earphone lagta hai (${d}).`,
+    btSpeechOff: "Bolkar jawab band karein (sirf screen par)",
+    btOk: "Theek hai",
     spokenNow: "Bol raha hoon",
   },
 

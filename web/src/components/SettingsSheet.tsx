@@ -3,6 +3,7 @@ import { useLang } from "../i18n";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { ModeControls } from "./ModeControls";
+import { EarphoneTipCard } from "./EarphoneTip";
 import type { Profile } from "../state/profile";
 
 interface Props {
@@ -29,23 +30,35 @@ export function SettingsSheet(p: Props) {
   const row = "flex min-h-[3.75rem] w-full items-center justify-between gap-3 rounded-2xl bg-surface px-4 text-lg font-semibold ring-1 ring-line";
   return (
     <Sheet title={t.menu.settings} closeLabel={t.menu.close} onClose={p.onClose} testId="settings">
-      <button type="button" role="switch" aria-checked={speaking} onClick={() => p.onSpeech(!speaking)} className={row}>
-        <span className="flex items-center gap-2">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={speaking}
+        aria-labelledby="speech-label"
+        aria-describedby="speech-desc"
+        onClick={() => p.onSpeech(!speaking)}
+        className={`${row} flex-wrap py-3`}
+      >
+        <span id="speech-label" className="flex items-center gap-2">
           <Icon name="speaker" className="h-6 w-6" />
           {t.settings.speech}
         </span>
         <span className={`rounded-full px-3 py-1 text-base ${speaking ? "bg-brand text-brand-ink" : "bg-bg"}`}>{speaking ? t.settings.on : t.settings.off}</span>
+        <span id="speech-desc" className="w-full text-left text-base font-normal">
+          {t.settings.speechDesc}
+        </span>
       </button>
       <button
         type="button"
         role="switch"
         aria-checked={p.profile.earphone}
+        aria-labelledby="earphone-label"
         aria-describedby="earphone-desc"
         onClick={() => p.onProfile({ earphone: !p.profile.earphone })}
         className={`${row} flex-wrap py-3`}
         data-testid="earphone-switch"
       >
-        <span className="flex items-center gap-2">
+        <span id="earphone-label" className="flex items-center gap-2">
           <Icon name="speaker" className="h-6 w-6" />
           {t.settings.earphone}
         </span>
@@ -54,6 +67,7 @@ export function SettingsSheet(p: Props) {
           {t.settings.earphoneDesc}
         </span>
       </button>
+      <EarphoneTipCard />
       <button type="button" onClick={p.onContacts} className={row}>
         <span className="flex items-center gap-2">
           <Icon name="contacts" className="h-6 w-6" />

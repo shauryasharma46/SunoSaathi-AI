@@ -65,6 +65,13 @@ export const en: Strings = {
     reminders: "Reminders",
     earphone: "Earphone mode",
     earphoneDesc: "Turn on if the voice sounds broken on Bluetooth earphones. Replies are spoken shorter and the mic waits a little longer before reopening. The full reply stays on screen.",
+    speechDesc: "When off, replies are shown on screen only. Turn it off if earphone audio is glitchy.",
+    earphoneTipTitle: "Earphone tip",
+    earphoneTip: "If the sound is bad on Bluetooth earphones, set Input to the built-in microphone and Output to the earphones in your Mac/phone Sound settings.",
+    earphoneTipMac: "Mac: System Settings → Sound → Input → MacBook Microphone. SunoSaathi cannot choose the mic itself, so you need to change this setting.",
+    btDetected: (d) => `Your microphone looks like Bluetooth earphones (${d}).`,
+    btSpeechOff: "Turn off spoken replies (screen only)",
+    btOk: "OK",
     spokenNow: "Speaking",
   },
 

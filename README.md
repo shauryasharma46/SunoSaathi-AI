@@ -139,6 +139,18 @@ Reel or Status was opened.
 - **Earphone mode** (Settings, off by default): replies are spoken shorter (first two sentences;
   the full reply stays on screen) and the mic waits 1.2 s before reopening. It is not switched on
   automatically: a web page cannot reliably tell that the audio output is Bluetooth.
+- **Bluetooth earphones, the real cause:** Chrome's speech recognition always uses the system's
+  default microphone; a web page cannot choose it. If that is the earbuds, every time the mic opens
+  they drop from stereo playback (A2DP) to the low-quality headset profile (HFP) and switch back when
+  it closes, which takes a moment and garbles speech. SunoSaathi cannot fix Bluetooth audio quality.
+  What helps: in the Mac/phone Sound settings, set **Input to the built-in microphone** and
+  **Output to the earphones** (Mac: System Settings → Sound → Input → MacBook Microphone). Settings
+  has an "Earphone tip" card with this, and once mic permission is given, if the default
+  microphone's name looks like Bluetooth earphones (AirPods, Buds, boAt, JBL…), a dismissible banner
+  shows the tip once. It never changes any setting by itself.
+- **Screen-only replies:** turn off "Bolkar jawab" in Settings (or tap the banner's button), or use
+  Captions-only mode. Nothing is spoken, the mic is never closed for speech, and every reply,
+  question and confirmation stays on screen, with Haan/Nahi still working by voice, touch and keys.
 - Chrome ends recognition on its own (silence, time limits, network blips); SunoSaathi restarts it
   with a short back-off. If mic permission is denied it stops and says so.
 - No audio is recorded or stored. Speech outside a session is only checked for the wake word and is
