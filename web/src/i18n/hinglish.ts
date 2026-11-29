@@ -63,6 +63,9 @@ export const hinglish: Strings = {
     resetScreen: "Poori roshni",
     contacts: "Contacts",
     reminders: "Reminders",
+    earphone: "Earphone mode",
+    earphoneDesc: "Bluetooth earphone par awaaz toot rahi ho to on karein. Jawab chhote bole jaate hain aur mic thodi der baad khulta hai. Poora jawab screen par rehta hai.",
+    spokenNow: "Bol raha hoon",
   },
 
   panel: {

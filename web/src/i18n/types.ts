@@ -93,6 +93,11 @@ export interface Strings {
     resetScreen: string;
     contacts: string;
     reminders: string;
+    /** Earphone mode switch: name and an honest one-line description. */
+    earphone: string;
+    earphoneDesc: string;
+    /** Label for the on-screen caption of what is being spoken. */
+    spokenNow: string;
   };
 
   panel: {

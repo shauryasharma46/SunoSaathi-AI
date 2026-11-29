@@ -16,6 +16,8 @@ interface Props {
   captions?: boolean;
   /** Hands-free mode: show the keyboard shortcuts. */
   keysHint?: boolean;
+  /** The words being spoken right now, shown so audio glitches never hide the reply. */
+  spoken?: string | null;
 }
 
 const CHIP: Record<Activity, string> = {
@@ -46,7 +48,7 @@ const ORB: Record<Activity, string> = {
  * the mic). Waiting for the wake word: tap to speak without it. The state is
  * always written in words, never colour alone.
  */
-export function MicArea({ available, state, activity, interim, onStart, onStop, onTalkNow, captions = false, keysHint = false }: Props) {
+export function MicArea({ available, state, activity, interim, onStart, onStop, onTalkNow, captions = false, keysHint = false, spoken = null }: Props) {
   const { t } = useLang();
   const on = state !== "off";
   const busy = state === "listening" || state === "speaking";
@@ -91,6 +93,16 @@ export function MicArea({ available, state, activity, interim, onStart, onStop, 
           data-testid="interim"
         >
           {interim || "…"}
+        </p>
+      )}
+      {/* Visible caption of the speech (not a live region: the announcer already reads replies). */}
+      {spoken && (
+        <p
+          className={`w-full rounded-2xl bg-surface p-3 text-center font-semibold ring-2 ring-brand ${captions ? "text-2xl" : "text-xl"}`}
+          data-testid="spoken-caption"
+        >
+          <span className="block text-sm font-bold uppercase tracking-wide text-muted">🔊 {t.settings.spokenNow}</span>
+          {spoken}
         </p>
       )}
       {keysHint && (

@@ -1,101 +1,74 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { chunkText, SpeechQueue } from "./speechQueue";
 
 export const PITCH = 1.05;
 
-/** Short sentences with natural pauses: each sentence is its own utterance. */
-export function splitSentences(text: string): string[] {
-  return text
-    .replace(/[“”"]/g, "")
-    .split(/(?<=[।.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
+/** Short sentences with natural pauses (kept for callers and tests). */
+export const splitSentences = (text: string): string[] => chunkText(text, Number.MAX_SAFE_INTEGER);
 
 interface Options {
   voice: SpeechSynthesisVoice | null;
   rate: number;
   enabled: boolean;
-  /** Called right before speaking (pause recognition) and after the last sentence ends (resume). */
-  onPause?: () => void;
+  /** Earphone mode: shorter replies and a longer quiet gap around the mic. */
+  earphone?: boolean;
+  /** Close the mic before speaking; call `done` once it has really stopped. */
+  onPause?: (done: () => void) => void;
+  /** Speech has ended (the mic reopens after its own delay). */
   onResume?: () => void;
 }
 
 /**
- * Text-to-speech for replies. Every spoken reply is also shown as text, so
- * nothing is audio-only. Returns false when nothing could be spoken, in which
- * case the mic is never paused.
+ * Text-to-speech for replies. Every spoken reply is also shown as text, and the
+ * chunk being spoken is exposed as `caption`, so nothing is audio-only.
+ * `speak` returns false when nothing could be spoken (the mic is then never paused).
  */
-export function useSpeaker({ voice, rate, enabled, onPause, onResume }: Options) {
+export function useSpeaker({ voice, rate, enabled, earphone = false, onPause, onResume }: Options) {
   const [speaking, setSpeaking] = useState(false);
-  const gen = useRef(0);
-  const active = useRef(false);
-  const guard = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [caption, setCaption] = useState<string | null>(null);
   const hooks = useRef({ onPause, onResume });
   hooks.current = { onPause, onResume };
 
-  const finish = useCallback((g: number) => {
-    if (g !== gen.current || !active.current) return;
-    active.current = false;
-    if (guard.current) clearTimeout(guard.current);
-    guard.current = null;
-    setSpeaking(false);
-    hooks.current.onResume?.();
-  }, []);
+  const queue = useMemo(
+    () =>
+      new SpeechQueue(
+        () => (typeof window !== "undefined" ? window.speechSynthesis : undefined),
+        (text) => new SpeechSynthesisUtterance(text),
+        {
+          pause: (done) => {
+            setSpeaking(true);
+            if (hooks.current.onPause) hooks.current.onPause(done);
+            else done();
+          },
+          resume: () => {
+            setSpeaking(false);
+            hooks.current.onResume?.();
+          },
+          onChunk: setCaption,
+        },
+      ),
+    [],
+  );
 
   const cancel = useCallback(() => {
-    const was = active.current;
-    gen.current++;
-    active.current = false;
-    if (guard.current) clearTimeout(guard.current);
-    guard.current = null;
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {
-      /* ignore */
-    }
+    queue.cancel();
     setSpeaking(false);
-    if (was) hooks.current.onResume?.();
-  }, []);
+    setCaption(null);
+  }, [queue]);
 
   useEffect(() => {
     if (!enabled) cancel();
   }, [enabled, cancel]);
+  useEffect(() => () => queue.cancel(), [queue]);
 
   const speak = useCallback(
     (text: string, opts: { force?: boolean } = {}): boolean => {
       if ((!enabled && !opts.force) || !text || !voice) return false;
-      const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-      if (!synth || typeof SpeechSynthesisUtterance === "undefined") return false;
-      const chunks = splitSentences(text);
-      if (!chunks.length) return false;
-
-      const g = ++gen.current;
-      synth.cancel();
-      // Pause the mic before the first word so the app never hears itself.
-      if (!active.current) hooks.current.onPause?.();
-      active.current = true;
-      setSpeaking(true);
-      if (guard.current) clearTimeout(guard.current);
-      // Chrome sometimes never fires onend; never leave the mic paused forever.
-      guard.current = setTimeout(() => finish(g), 2000 + (text.length * 90) / rate);
-
-      let remaining = chunks.length;
-      for (const chunk of chunks) {
-        const u = new SpeechSynthesisUtterance(chunk);
-        u.voice = voice;
-        u.lang = voice.lang;
-        u.rate = rate;
-        u.pitch = PITCH;
-        u.onend = u.onerror = () => {
-          remaining -= 1;
-          if (remaining <= 0) finish(g);
-        };
-        synth.speak(u);
-      }
-      return true;
+      if (typeof SpeechSynthesisUtterance === "undefined") return false;
+      return queue.speak(text, { voice, rate, pitch: PITCH, earphone });
     },
-    [enabled, finish, rate, voice],
+    [enabled, earphone, queue, rate, voice],
   );
 
-  return { speak, cancel, speaking };
+  return { speak, cancel, speaking, caption };
 }

@@ -6,6 +6,7 @@ import { addReminder, dueReminders, loadReminders, saveReminders, upcoming, type
 import { useVoices, useCapabilities } from "./speech/useCapabilities";
 import { bestVoice, speaksDevanagari } from "./speech/capabilities";
 import { useSpeaker } from "./speech/useSpeaker";
+import { EARPHONE_MIC_REOPEN_DELAY_MS, MIC_REOPEN_DELAY_MS } from "./speech/voiceLoop";
 import { useVoiceLoop } from "./speech/useVoiceLoop";
 import type { MicError, SessionEnd } from "./speech/voiceLoop";
 import { parseCommand, type Contact } from "./engine";
@@ -133,9 +134,12 @@ export default function App() {
     // Simple mode speaks more slowly.
     rate: profile.simple ? Math.max(0.7, +(rate * 0.85).toFixed(2)) : rate,
     enabled: speechOn && !captionsOnly,
-    onPause: () => loop.pauseForSpeech(),
+    earphone: profile.earphone,
+    // Speak only once recognition has really stopped; the mic reopens after a quiet gap.
+    onPause: (done) => loop.pauseForSpeech(done),
     onResume: () => loop.resumeAfterSpeech(),
   });
+  useEffect(() => loop.setReopenDelay(profile.earphone ? EARPHONE_MIC_REOPEN_DELAY_MS : MIC_REOPEN_DELAY_MS), [loop, profile.earphone]);
 
   /* ------------------------------------------------------- persistence */
   useEffect(() => void writeJSON("speech", speechOn), [speechOn]);
@@ -585,6 +589,7 @@ export default function App() {
               onTalkNow={() => loop.beginSession()}
               captions={profile.captions}
               keysHint={profile.handsFree}
+              spoken={speaker.caption}
             />
             <CommandPanel
               entry={entry}

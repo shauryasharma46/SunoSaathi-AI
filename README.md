@@ -84,8 +84,14 @@ Reel or Status was opened.
 - **Only while the tab is open in Chrome.** A web page cannot listen in the background, when the
   tab is closed, or on the lock screen, and SunoSaathi never claims to. A red "Mic chalu" bar is
   always visible while the mic is open; the big stop button or **Esc** closes it.
-- Recognition pauses while SunoSaathi is speaking, so it never hears itself. Results Chrome marks as
+- Recognition is fully stopped before SunoSaathi speaks, so it never hears itself, and reopens only
+  500 ms after speech ends (Bluetooth earphones switch to low-quality call mode when the mic opens,
+  which used to garble the end of replies). Replies are spoken in short chunks, one at a time, each
+  with a safety timeout, and the words being spoken are shown on screen. Results Chrome marks as
   low-confidence get one "Dobara boliye".
+- **Earphone mode** (Settings, off by default): replies are spoken shorter (first two sentences;
+  the full reply stays on screen) and the mic waits 1.2 s before reopening. It is not switched on
+  automatically: a web page cannot reliably tell that the audio output is Bluetooth.
 - Chrome ends recognition on its own (silence, time limits, network blips); SunoSaathi restarts it
   with a short back-off. If mic permission is denied it stops and says so.
 - No audio is recorded or stored. Speech outside a session is only checked for the wake word and is

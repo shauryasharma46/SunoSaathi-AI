@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import App from "./App";
+import { MIC_REOPEN_DELAY_MS } from "./speech/voiceLoop";
 import { opener } from "./actions/opener";
 
 let openSpy: ReturnType<typeof vi.fn<(url: string) => boolean>>;
@@ -470,8 +471,23 @@ function installSynth(voices = [v("Rishi", "en-IN"), v("Lekha", "hi-IN"), v("Goo
   return synth;
 }
 const spoken = (synth: ReturnType<typeof installSynth>) => synth.speak.mock.calls.map((c) => c[0] as FakeUtterance);
-/** Finish every queued utterance, as Chrome does when speech ends. */
-const finishSpeech = (synth: ReturnType<typeof installSynth>) => act(() => spoken(synth).forEach((u) => u.onend?.()));
+/** Play the reply to the end: chunks are spoken one at a time, each after the previous onend. */
+function playAll(synth: ReturnType<typeof installSynth>) {
+  const ended = new Set<FakeUtterance>();
+  act(() => {
+    for (let guard = 0; guard < 50; guard++) {
+      const next = spoken(synth).find((u) => !ended.has(u));
+      if (!next) break;
+      ended.add(next);
+      next.onend?.();
+    }
+  });
+}
+/** Finish speech, then wait the quiet gap before the mic reopens (Bluetooth earphone fix). */
+const finishSpeech = async (synth: ReturnType<typeof installSynth>) => {
+  playAll(synth);
+  await act(() => new Promise((r) => setTimeout(r, MIC_REOPEN_DELAY_MS + 20)));
+};
 
 class FakeRecognition {
   static all: FakeRecognition[] = [];
@@ -535,8 +551,10 @@ describe("talking back (text-to-speech)", () => {
     const synth = installSynth();
     render(<App />);
     type("Rahul ko call karo");
-    const texts = spoken(synth).map((u) => u.text);
-    expect(texts).toEqual(["Rahul को कॉल करें?", "हाँ या नहीं?"]);
+    // One chunk at a time: the second is spoken only after the first ends.
+    expect(spoken(synth).map((u) => u.text)).toEqual(["Rahul को कॉल करें?"]);
+    playAll(synth);
+    expect(spoken(synth).map((u) => u.text)).toEqual(["Rahul को कॉल करें?", "हाँ या नहीं?"]);
   });
 
   it("Hinglish with no Hindi voice speaks the Roman text with en-IN and shows how to install Hindi", () => {
@@ -680,14 +698,18 @@ describe("hands-free voice (mocked recognition)", () => {
     expect(screen.getByTestId("activity")).toHaveTextContent("Mic band");
   });
 
-  it("no echo: recognition pauses while the reply is spoken and resumes when it ends", () => {
+  it("no echo: recognition pauses while the reply is spoken and resumes after the quiet gap", async () => {
     const synth = installSynth();
     render(<App />);
     startListening();
     hear("suno saathi");
     expect(screen.getByTestId("activity")).toHaveTextContent("Bol raha hoon");
     expect(mic()).toBeUndefined();
-    finishSpeech(synth);
+    expect(screen.getByTestId("spoken-caption")).toHaveTextContent(/जी|Ji/);
+    playAll(synth);
+    expect(mic()).toBeUndefined(); // not at once
+    await finishSpeech(synth);
+    expect(screen.queryByTestId("spoken-caption")).not.toBeInTheDocument();
     expect(screen.getByTestId("activity")).toHaveTextContent("Sun raha hoon");
     expect(mic().started).toBe(true);
     hear("Rahul ko call karo");

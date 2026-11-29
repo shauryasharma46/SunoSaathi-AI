@@ -132,6 +132,10 @@ describe("first-run setup", () => {
     const synth = installSynth();
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Sunkar samjhiye" }));
+    // Chunks play one after another.
+    act(() => {
+      for (let i = 0; i < 50; i++) spoken(synth).at(-1)?.onend?.();
+    });
     const text = spoken(synth).map((u) => u.text).join(" ");
     expect(text).toMatch(/हैंड्स-फ़्री|बिना हाथ/);
     expect(text).toMatch(/स्क्रीन रीडर/);
@@ -349,5 +353,41 @@ describe("text size and high contrast", () => {
     expect(html()).toHaveClass("mode-handsfree", "mode-screenreader", "mode-captions", "mode-simple");
     expect(html()).toHaveAttribute("data-contrast", "high");
     expect(html().style.fontSize).toBe("150%");
+  });
+});
+
+/* ------------------------------------------- earphone mode (Bug 1, Bluetooth) */
+
+describe("earphone mode", () => {
+  it("is off by default; the Settings switch saves it and replies are spoken shorter", () => {
+    const synth = installSynth();
+    setProfile({});
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const sw = screen.getByRole("switch", { name: /Earphone mode/ });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    expect(sw).toHaveAccessibleDescription(/Bluetooth/);
+    fireEvent.click(sw);
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    expect(storedProfile()).toMatchObject({ earphone: true });
+    fireEvent.keyDown(screen.getByTestId("settings"), { key: "Escape" });
+
+    // A long reply: the help text. Only the first sentences are spoken, but all of it stays on screen.
+    act(() => {
+      vi.useFakeTimers();
+    });
+    type("help");
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+      for (let i = 0; i < 50; i++) {
+        spoken(synth).at(-1)?.onend?.();
+        vi.advanceTimersByTime(10);
+      }
+    });
+    vi.useRealTimers();
+    const said = spoken(synth).map((u) => u.text).join(" ");
+    const shown = screen.getByTestId("action-text").textContent ?? "";
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.length).toBeLessThan(shown.length);
   });
 });

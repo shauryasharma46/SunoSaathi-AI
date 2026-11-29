@@ -45,9 +45,22 @@ export interface LoopOptions {
   maxBackoffMs: number;
   /** Final results with a reported confidence below this are asked again once. */
   lowConfidence: number;
+  /** Quiet time after speech ends before the mic reopens. */
+  reopenDelayMs: number;
 }
 
-export const DEFAULT_LOOP_OPTIONS: LoopOptions = { silenceMs: 20_000, backoffMs: 300, maxBackoffMs: 5_000, lowConfidence: 0.4 };
+/**
+ * Gap between the end of a spoken reply and the mic reopening. Chrome fires `onend`
+ * before the last audio has played, and opening the mic makes Bluetooth earphones
+ * switch to low-quality call mode, so reopening at once cut off and garbled the tail.
+ */
+export const MIC_REOPEN_DELAY_MS = 500;
+/** Earphone mode: a longer gap, so the earphones settle before the mic opens. */
+export const EARPHONE_MIC_REOPEN_DELAY_MS = 1200;
+/** Longest wait for recognition to report it has stopped before we speak anyway. */
+export const MIC_RELEASE_TIMEOUT_MS = 400;
+
+export const DEFAULT_LOOP_OPTIONS: LoopOptions = { silenceMs: 20_000, backoffMs: 300, maxBackoffMs: 5_000, lowConfidence: 0.4, reopenDelayMs: MIC_REOPEN_DELAY_MS };
 
 export function recognizerCtor(): RecognizerCtor | null {
   if (typeof window === "undefined") return null;
@@ -69,13 +82,22 @@ export class VoiceLoop {
   private errorsInRow = 0;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private silenceTimer: ReturnType<typeof setTimeout> | null = null;
+  private reopenTimer: ReturnType<typeof setTimeout> | null = null;
   private locale = "hi-IN";
+  private reopenDelay: number;
 
   constructor(
     private readonly getCtor: () => RecognizerCtor | null,
     private readonly ev: LoopEvents,
     private readonly opts: LoopOptions = DEFAULT_LOOP_OPTIONS,
-  ) {}
+  ) {
+    this.reopenDelay = opts.reopenDelayMs ?? MIC_REOPEN_DELAY_MS;
+  }
+
+  /** Earphone mode changes how long the mic waits after speech. */
+  setReopenDelay(ms: number): void {
+    this.reopenDelay = ms;
+  }
 
   get inSession(): boolean {
     return this.session;
@@ -100,6 +122,7 @@ export class VoiceLoop {
     this.session = false;
     this.speaking = false;
     this.clearTimers();
+    this.clearReopen();
     this.setState("off");
     const r = this.rec;
     this.rec = null;
@@ -128,25 +151,54 @@ export class VoiceLoop {
     if (!this.speaking && this.state !== "off") this.setState("wake");
   }
 
-  /** Called right before text-to-speech starts, so the app never hears itself. */
-  pauseForSpeech(): void {
-    if (this.state === "off") return;
+  /**
+   * Called right before text-to-speech starts, so the app never hears itself.
+   * `done` runs once recognition has really stopped (or at once if the mic was
+   * closed), so speech never overlaps an open mic.
+   */
+  pauseForSpeech(done: () => void = () => {}): void {
+    this.clearReopen();
+    if (this.state === "off") return done();
     this.speaking = true;
     this.clearSilence();
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
     this.setState("speaking");
     const r = this.rec;
     this.rec = null;
-    r?.abort();
+    if (!r) return done();
+    let called = false;
+    const fin = () => {
+      if (called) return;
+      called = true;
+      clearTimeout(t);
+      done();
+    };
+    const t = setTimeout(fin, MIC_RELEASE_TIMEOUT_MS);
+    const prevEnd = r.onend;
+    r.onend = () => {
+      prevEnd?.();
+      fin();
+    };
+    try {
+      r.abort();
+    } catch {
+      fin();
+    }
   }
 
-  /** Called when text-to-speech ends: reopen the mic straight away. */
+  /** Called when text-to-speech ends: reopen the mic after a short quiet gap (never at once). */
   resumeAfterSpeech(): void {
-    if (!this.speaking) return;
-    this.speaking = false;
-    if (this.state === "off") return;
-    this.setState(this.session ? "listening" : "wake");
-    if (this.session) this.armSilence();
-    this.ensureRunning();
+    if (!this.speaking || this.reopenTimer) return;
+    this.reopenTimer = setTimeout(() => {
+      this.reopenTimer = null;
+      if (!this.speaking) return;
+      this.speaking = false;
+      if (this.state === "off") return;
+      this.setState(this.session ? "listening" : "wake");
+      if (this.session) this.armSilence();
+      this.ensureRunning();
+    }, this.reopenDelay);
   }
 
   /* ------------------------------------------------------------ internals */
@@ -259,6 +311,11 @@ export class VoiceLoop {
   private clearSilence(): void {
     if (this.silenceTimer) clearTimeout(this.silenceTimer);
     this.silenceTimer = null;
+  }
+
+  private clearReopen(): void {
+    if (this.reopenTimer) clearTimeout(this.reopenTimer);
+    this.reopenTimer = null;
   }
 
   private clearTimers(): void {

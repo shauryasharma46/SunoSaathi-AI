@@ -36,6 +36,24 @@ export function SettingsSheet(p: Props) {
         </span>
         <span className={`rounded-full px-3 py-1 text-base ${speaking ? "bg-brand text-brand-ink" : "bg-bg"}`}>{speaking ? t.settings.on : t.settings.off}</span>
       </button>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={p.profile.earphone}
+        aria-describedby="earphone-desc"
+        onClick={() => p.onProfile({ earphone: !p.profile.earphone })}
+        className={`${row} flex-wrap py-3`}
+        data-testid="earphone-switch"
+      >
+        <span className="flex items-center gap-2">
+          <Icon name="speaker" className="h-6 w-6" />
+          {t.settings.earphone}
+        </span>
+        <span className={`rounded-full px-3 py-1 text-base ${p.profile.earphone ? "bg-brand text-brand-ink" : "bg-bg"}`}>{p.profile.earphone ? t.settings.on : t.settings.off}</span>
+        <span id="earphone-desc" className="w-full text-left text-base font-normal">
+          {t.settings.earphoneDesc}
+        </span>
+      </button>
       <button type="button" onClick={p.onContacts} className={row}>
         <span className="flex items-center gap-2">
           <Icon name="contacts" className="h-6 w-6" />

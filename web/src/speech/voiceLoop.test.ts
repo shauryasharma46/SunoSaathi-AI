@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { VoiceLoop, type LoopEvents, type LoopState, type Recognizer } from "./voiceLoop";
+import { EARPHONE_MIC_REOPEN_DELAY_MS, MIC_RELEASE_TIMEOUT_MS, MIC_REOPEN_DELAY_MS, VoiceLoop, type LoopEvents, type LoopState, type Recognizer } from "./voiceLoop";
 
 /** Fake Chrome recognizer: records instances so tests can drive results, errors and ends. */
 class FakeRec implements Recognizer {
@@ -51,7 +51,7 @@ function setup() {
     onLowConfidence: vi.fn(),
     onError: vi.fn(),
   } satisfies LoopEvents;
-  const loop = new VoiceLoop(() => FakeRec, ev, { silenceMs: 20_000, backoffMs: 300, maxBackoffMs: 5_000, lowConfidence: 0.4 });
+  const loop = new VoiceLoop(() => FakeRec, ev, { silenceMs: 20_000, backoffMs: 300, maxBackoffMs: 5_000, lowConfidence: 0.4, reopenDelayMs: MIC_REOPEN_DELAY_MS });
   return { loop, ev, states };
 }
 
@@ -210,13 +210,13 @@ describe("session end", () => {
     vi.advanceTimersByTime(60_000);
     expect(ev.onSessionEnd).not.toHaveBeenCalled();
     loop.resumeAfterSpeech();
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(MIC_REOPEN_DELAY_MS + 20_000);
     expect(ev.onSessionEnd).toHaveBeenCalledWith("silence");
   });
 });
 
 describe("no echo", () => {
-  it("pauses recognition while speaking and resumes right after", () => {
+  it("pauses recognition while speaking and resumes after the quiet gap", () => {
     const { loop, ev } = setup();
     loop.start();
     loop.beginSession();
@@ -229,6 +229,11 @@ describe("no echo", () => {
     before.final("Rahul ko call karein? Haan ya Nahi?");
     expect(ev.onCommand).not.toHaveBeenCalled();
     loop.resumeAfterSpeech();
+    // Never at once: Bluetooth earphones switch to call mode when the mic opens.
+    vi.advanceTimersByTime(MIC_REOPEN_DELAY_MS - 1);
+    expect(loop.state).toBe("speaking");
+    expect(live()).toHaveLength(0);
+    vi.advanceTimersByTime(1);
     expect(loop.state).toBe("listening");
     expect(live()).toHaveLength(1);
     last().final("haan");
@@ -243,7 +248,73 @@ describe("no echo", () => {
     loop.endSession("done");
     expect(loop.state).toBe("speaking");
     loop.resumeAfterSpeech();
+    vi.advanceTimersByTime(MIC_REOPEN_DELAY_MS);
     expect(loop.state).toBe("wake");
+  });
+
+  it("speech starts only after recognition has really ended", () => {
+    const { loop } = setup();
+    loop.start();
+    const rec = last();
+    // A recognizer that reports its end late, like Chrome does.
+    rec.abort = function () {
+      this.aborted = true;
+    };
+    const done = vi.fn();
+    loop.pauseForSpeech(done);
+    expect(done).not.toHaveBeenCalled();
+    rec.onend?.();
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("if recognition never reports its end, speech still starts after the release timeout", () => {
+    const { loop } = setup();
+    loop.start();
+    last().abort = function () {
+      this.aborted = true;
+    };
+    const done = vi.fn();
+    loop.pauseForSpeech(done);
+    vi.advanceTimersByTime(MIC_RELEASE_TIMEOUT_MS - 1);
+    expect(done).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("a new reply during the quiet gap keeps the mic closed", () => {
+    const { loop } = setup();
+    loop.start();
+    loop.pauseForSpeech();
+    loop.resumeAfterSpeech();
+    vi.advanceTimersByTime(MIC_REOPEN_DELAY_MS / 2);
+    loop.pauseForSpeech(); // the next reply starts before the gap is over
+    vi.advanceTimersByTime(MIC_REOPEN_DELAY_MS * 4);
+    expect(loop.state).toBe("speaking");
+    expect(live()).toHaveLength(0);
+  });
+
+  it("earphone mode waits longer before the mic reopens", () => {
+    const { loop } = setup();
+    loop.start();
+    loop.setReopenDelay(EARPHONE_MIC_REOPEN_DELAY_MS);
+    loop.pauseForSpeech();
+    loop.resumeAfterSpeech();
+    vi.advanceTimersByTime(EARPHONE_MIC_REOPEN_DELAY_MS - 1);
+    expect(live()).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(loop.state).toBe("wake");
+    expect(live()).toHaveLength(1);
+  });
+
+  it("Stop during the quiet gap leaves the mic off", () => {
+    const { loop } = setup();
+    loop.start();
+    loop.pauseForSpeech();
+    loop.resumeAfterSpeech();
+    loop.stop();
+    vi.advanceTimersByTime(MIC_REOPEN_DELAY_MS * 2);
+    expect(loop.state).toBe("off");
+    expect(live()).toHaveLength(0);
   });
 
   it("speaking while the mic is off does nothing", () => {

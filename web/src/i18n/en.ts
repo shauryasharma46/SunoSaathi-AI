@@ -63,6 +63,9 @@ export const en: Strings = {
     resetScreen: "Full brightness",
     contacts: "Contacts",
     reminders: "Reminders",
+    earphone: "Earphone mode",
+    earphoneDesc: "Turn on if the voice sounds broken on Bluetooth earphones. Replies are spoken shorter and the mic waits a little longer before reopening. The full reply stays on screen.",
+    spokenNow: "Speaking",
   },
 
   panel: {
