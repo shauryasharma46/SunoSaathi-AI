@@ -5,7 +5,7 @@ import { keyOf, levenshtein } from "./normalize";
  * key pipeline as user input, so "व्हाट्सऐप" and "WhatsApp" meet in key space.
  */
 export type Concept =
-  | "CALL" | "MESSAGE" | "SMS" | "SEND" | "WHATSAPP" | "STATUS" | "WEB" | "OPEN" | "YOUTUBE" | "PLAY"
+  | "CALL" | "MESSAGE" | "SMS" | "SEND" | "WHATSAPP" | "STATUS" | "WEB" | "OPEN" | "YOUTUBE" | "SPOTIFY" | "PLAY"
   | "GOOGLE" | "SEARCH" | "MAPS" | "GO" | "REMIND" | "LIST" | "TIME_WORD" | "DAY_WORD" | "QUESTION" | "WH"
   | "NOW" | "TODAY" | "YES" | "NO" | "NEG" | "SPEAK" | "SCREEN" | "ANSWER" | "ONLY"
   | "EMERGENCY" | "BRIGHTNESS" | "DIM" | "UP" | "DOWN" | "HELP" | "CAN" | "INFO" | "NUMBER";
@@ -26,6 +26,7 @@ const LEXICON: Record<Concept, string[]> = {
     "खोलो", "खोल", "खोलिए", "खोलिये", "खोलें", "खोलना", "चालू",
   ],
   YOUTUBE: ["youtube", "yutub", "utube", "यूट्यूब", "यूटूब", "यूटयूब", "युट्यूब", "यूट्यूब"],
+  SPOTIFY: ["spotify", "spotifai", "spotifi", "स्पॉटिफाई", "स्पोटिफाई", "स्पॉटीफाई", "स्पोटीफाई"],
   PLAY: [
     "chalao", "chala", "chalaiye", "play", "sunao", "suna", "bajao", "baja", "lagao", "laga", "dikhao", "dikha",
     "चलाओ", "चला", "चलाइए", "चलाइये", "सुनाओ", "सुना", "बजाओ", "बजा", "लगाओ", "लगा", "दिखाओ", "दिखा", "दिखाइए",
@@ -79,7 +80,7 @@ for (const e of ENTRIES) {
  * Spelling tolerance only for long brand-like words where a typo is harmless.
  * Never for EMERGENCY, CALL, YES/NO and friends: "batao" must not become "bachao".
  */
-const FUZZY_OK = new Set<Concept>(["WHATSAPP", "MESSAGE", "YOUTUBE", "GOOGLE", "BRIGHTNESS", "REMIND", "SEARCH", "STATUS"]);
+const FUZZY_OK = new Set<Concept>(["WHATSAPP", "MESSAGE", "YOUTUBE", "SPOTIFY", "GOOGLE", "BRIGHTNESS", "REMIND", "SEARCH", "STATUS"]);
 
 /** Exact key match, plus edit distance 1 for keys of 5+ characters (catches "watsep", "messeg"). */
 export function conceptsFor(key: string): Set<Concept> {

@@ -9,7 +9,9 @@ import {
   type ParseOutcome,
 } from "../engine";
 import type { Lang, ModeName, Strings } from "../i18n/types";
-import { googleUrl, mapsUrl, smsUrl, telUrl, whatsappHomeUrl, whatsappUrl, youtubeUrl } from "../actions/links";
+import { googleUrl, mapsUrl, smsUrl, spotifyArtistUrl, spotifyUrl, telUrl, whatsappHomeUrl, whatsappUrl, youtubeUrl, youtubeWatchUrl } from "../actions/links";
+import { matchYoutubeVideo } from "../data/youtubeVideos";
+import { matchSpotifyArtist } from "../data/spotifyArtists";
 import type { Reminder } from "../state/reminders";
 
 /* ------------------------------------------------------------------ types */
@@ -172,9 +174,10 @@ export function plan(o: ParseOutcome, ctx: PlanContext): Plan {
       return remindersSummary(ctx);
 
     case "open_youtube":
-      return result.query
-        ? { kind: "open", understood: u.youtube(result.query), url: youtubeUrl(result.query), status: r.youtubeSearch(result.query) }
-        : { kind: "open", understood: u.youtube(null), url: youtubeUrl(null), status: r.opened("YouTube") };
+      return youtubePlan(result.query, t);
+
+    case "open_spotify":
+      return spotifyPlan(result.query, t);
 
     case "open_whatsapp":
       return result.query === "status"
@@ -348,10 +351,8 @@ export function answer(text: string, pending: Pending, ctx: PlanContext): Plan |
       return retry(t.ask.badTime);
     }
 
-    case "youtube": {
-      const q = text.trim();
-      return { kind: "open", understood: t.understood.youtube(q), url: youtubeUrl(q), status: t.result.youtubeSearch(q) };
-    }
+    case "youtube":
+      return youtubePlan(text.trim(), t);
     case "google": {
       const q = text.trim();
       return { kind: "open", understood: t.understood.google(q), url: googleUrl(q), status: t.result.google(q) };
@@ -431,4 +432,24 @@ export function confirmCopy(task: Task, t: Strings, now: Date): { title: string;
         ],
       };
   }
+}
+
+/**
+ * YouTube: a curated, checked video when the query matches one (watch page),
+ * otherwise search results. The browser cannot know whether a video plays, so
+ * the status never says it is playing.
+ */
+export function youtubePlan(query: string | null, t: Strings): Plan {
+  if (!query) return { kind: "open", understood: t.understood.youtube(null), url: youtubeUrl(null), status: t.result.opened("YouTube") };
+  const video = matchYoutubeVideo(query);
+  if (video) return { kind: "open", understood: t.understood.youtube(query), url: youtubeWatchUrl(video.id), status: t.result.youtubeVideo };
+  return { kind: "open", understood: t.understood.youtube(query), url: youtubeUrl(query), status: t.result.youtubeSearch };
+}
+
+/** Spotify (keyless, so no playback control): a checked artist page, else search, else the home page. */
+export function spotifyPlan(query: string | null, t: Strings): Plan {
+  if (!query) return { kind: "open", understood: t.understood.spotify(null), url: spotifyUrl(null), status: t.result.opened("Spotify") };
+  const artist = matchSpotifyArtist(query);
+  if (artist) return { kind: "open", understood: t.understood.spotify(query), url: spotifyArtistUrl(artist.id), status: t.result.spotifyArtist(artist.name) };
+  return { kind: "open", understood: t.understood.spotify(query), url: spotifyUrl(query), status: t.result.spotifySearch };
 }

@@ -38,6 +38,20 @@ export function youtubeUrl(query: string | null): string {
   return query ? `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}` : "https://www.youtube.com/";
 }
 
+/** Only for IDs from the curated, oEmbed-checked list (src/data/youtubeVideos.ts). */
+export function youtubeWatchUrl(videoId: string): string {
+  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+}
+
+/** Spotify: an artist page (one big Play button) or a search. Opens the app on phones where installed. */
+export function spotifyArtistUrl(artistId: string): string {
+  return `https://open.spotify.com/artist/${encodeURIComponent(artistId)}`;
+}
+
+export function spotifyUrl(query: string | null): string {
+  return query ? `https://open.spotify.com/search/${encodeURIComponent(query)}` : "https://open.spotify.com/";
+}
+
 export function googleUrl(query: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }

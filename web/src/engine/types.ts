@@ -7,6 +7,7 @@ export const INTENTS = [
   "emergency_call",
   "open_whatsapp",
   "open_youtube",
+  "open_spotify",
   "open_site",
   "google_search",
   "maps_directions",

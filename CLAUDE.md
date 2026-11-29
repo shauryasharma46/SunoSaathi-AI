@@ -24,6 +24,8 @@ any of them.
   dabayein". Never claim a call was placed or a message was sent.
 - If `window.open` is blocked, say so and show a button. Never claim the page opened.
 - General questions (weather, news, facts) are never answered from invention: open a Google search.
+- YouTube/Spotify: only curated IDs checked via oEmbed (`web/src/data/`); otherwise search. Never say a
+  video or song is playing: "video chalne wala hai. Agar na chale to play dabayein."
 - Brightness is in-app dimming only: "App ki screen dim ki hai. Phone ki brightness ke liye Settings kholiye."
 - WhatsApp has no status link: "WhatsApp khul gaya hai. Neeche Status tab dabayiye."
 - Say "reminder set" only after it is saved to localStorage **and read back**. Reminders fire only
@@ -42,7 +44,7 @@ any of them.
   (a stub that returns 503 `key_not_set`; the client falls back to rules).
 - Intent shape: `{intent, contact, message, time, query, language, confidence}`. Allowed intents
   (`web/src/engine/types.ts`): call, whatsapp_message, send_sms, emergency_call, open_whatsapp,
-  open_youtube, open_site, google_search, maps_directions, set_reminder, list_reminders, ask_time,
+  open_youtube, open_spotify, open_site, google_search, maps_directions, set_reminder, list_reminders, ask_time,
   ask_date, help, set_brightness, confirm_yes, confirm_no, change_mode, unknown.
   Confidence < 0.6 → one clarifying question.
 - `web/src/engine/` parses; `web/src/assistant/planner.ts` turns a parse into ask / confirm / open /

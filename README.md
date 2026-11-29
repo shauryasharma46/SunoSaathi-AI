@@ -29,7 +29,10 @@ Develop: `npm install`, `npm test`, `npm run build && npm start`.
 | "Rahul ko message bhejo ki main ghar pahunch gaya hoon" | Confirm → `wa.me` with the text → "WhatsApp khul gaya hai, wahan Send dabayein" | Opens another app |
 | "Rahul ko SMS bhejo ki …" | Confirm → `sms:` link → "Messages app khul gaya hai, wahan Send dabayein" | Opens another app |
 | "Emergency" / "Police bulao" / tile | Confirm → dialler with 112 | Opens another app |
-| "YouTube kholo", "Shorts kholo", "Hanuman Chalisa YouTube par lagao" | Opens YouTube / Shorts / search results | Opens another app |
+| "YouTube kholo", "Shorts kholo" | Opens YouTube / Shorts | Opens another app |
+| "YouTube par Hanuman Chalisa chalao" (12 curated devotional favourites, Hindi/English/Hinglish spellings) | Opens that video's watch page: "YouTube khul gaya hai, video chalne wala hai. Agar na chale to play dabayein." Never claims it is playing | Opens another app |
+| "YouTube par Kishore Kumar ke gaane chalao" (anything not curated) | Opens YouTube search results: "Ye search results hain, apna video chunkar tap karein." | Opens another app |
+| "Spotify par Arijit Singh ke gaane chalao" (10 curated artists) | Opens the artist's Spotify page: "Gaane sunne ke liye bada Play button dabayein." Anything else opens Spotify search | Opens another app |
 | "Insta kholo", "Reels kholo", "Gmail kholo", "WhatsApp web kholo" | Opens the site; unknown sites fall back to a Google search | Opens another app |
 | "WhatsApp status kholo" | Opens WhatsApp and says "Neeche Status tab dabayiye" (there is no direct status link) | Opens another app |
 | "Google par weather search karo" | Opens Google search | Opens another app |
@@ -60,6 +63,16 @@ high-contrast black-and-yellow theme are also there. Everything is remembered in
 | **Screen-reader friendly** | Landmarks, one live region announcing every state, focus moves to results and to the confirmation (Haan), descriptive button labels, keyboard-only use end to end | Designed for VoiceOver/NVDA; not yet fully tested with them |
 | **Captions-only** | No speech at all; live transcript of what you say; status chip with icon, colour and text; full-screen flashing reminder alert; text box always visible | Speech recognition still needs Chrome; typing always works |
 | **Simple (elders)** | Big language buttons, one big mic, six tasks only (Call, WhatsApp, YouTube, Google, Reminder, Emergency), short polite "aap" replies, slower speech | — |
+
+### Curated YouTube videos and Spotify artists
+
+SunoSaathi has no API key, so it cannot search YouTube or start Spotify playback itself. For common
+requests it keeps a small, checked list instead: `web/src/data/youtubeVideos.ts` (12 devotional
+favourites, all from official channels such as T-Series Bhakti Sagar) and
+`web/src/data/spotifyArtists.ts` (10 artists). Every ID was checked with YouTube's / Spotify's oEmbed
+endpoint and its title confirmed; never add an ID without the same check. Browsers may block
+autoplay, so the app always says to press Play if the video does not start, and never says that
+anything is playing.
 
 ### Pop-ups and links
 

@@ -125,7 +125,7 @@ export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
 
   // 7. Call: "Mere bete Rahul ko call lagao" / "9876543210 par call karo".
   //    An explicit search wins: "search best mobile phone on Google" is not a call.
-  if (has(head, "CALL") && !hasAny(head, ["GOOGLE", "SEARCH", "YOUTUBE"])) {
+  if (has(head, "CALL") && !hasAny(head, ["GOOGLE", "SEARCH", "YOUTUBE", "SPOTIFY"])) {
     if (phone) return done("call", 0.95, { contact: formatPhone(phone.phone) });
     const contact = useContact(contactInHead);
     return done("call", contactInHead.contact ? contactInHead.score : Math.min(contactInHead.score, 0.4), { contact }, "contact");
@@ -157,6 +157,12 @@ export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
   if (site && !searching && (!has(head, "YOUTUBE") || site.id === "shorts")) {
     meta.site = site.id;
     return done("open_site", 0.95, { query: site.id });
+  }
+
+  // 10b. Spotify: "Spotify par Arijit Singh ke gaane chalao" / "Spotify kholo".
+  if (has(head, "SPOTIFY")) {
+    const query = extractPhrase(head, (t) => tagged(t, ["SPOTIFY", "PLAY", "OPEN", "SEARCH"]));
+    return done("open_spotify", 0.9, { query });
   }
 
   // 11. YouTube: "YouTube kholo" / "Hanuman Chalisa YouTube par lagao".

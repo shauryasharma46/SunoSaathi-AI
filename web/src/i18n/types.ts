@@ -147,6 +147,7 @@ export interface Strings {
     emergency: string;
     reminder: string;
     youtube: (query: string | null) => string;
+    spotify: (query: string | null) => string;
     google: (query: string) => string;
     question: string;
     maps: (place: string | null) => string;
@@ -217,7 +218,12 @@ export interface Strings {
     gaveUp: string;
     blocked: string;
     opened: (name: string) => string;
-    youtubeSearch: (query: string) => string;
+    /** A curated video's watch page opened. Never claims it is playing. */
+    youtubeVideo: string;
+    /** YouTube search results opened. */
+    youtubeSearch: string;
+    spotifyArtist: (artist: string) => string;
+    spotifySearch: string;
     reels: string;
     shorts: string;
     whatsappStatus: string;
