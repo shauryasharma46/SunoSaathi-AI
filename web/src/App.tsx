@@ -541,13 +541,16 @@ export default function App() {
         >
           {t.skipToMain}
         </a>
-        <div className={`pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-4 ${micState !== "off" ? "pt-16" : "pt-3"}`}>
+        <div className={`pb-bar mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-4 ${micState !== "off" ? "pt-under-indicator" : "pt-3"}`}>
           <header className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={goHome} aria-label={`SunoSaathi — ${t.menu.home}`} className="flex min-h-[3rem] items-center gap-2 rounded-xl">
-                <img src="/favicon.svg" alt="" className="h-9 w-9" />
-                <h1 className="text-2xl font-bold tracking-tight">SunoSaathi</h1>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* A heading may contain a button, not the other way round. */}
+              <h1 className="text-2xl font-bold tracking-tight">
+                <button type="button" onClick={goHome} aria-label={`SunoSaathi — ${t.menu.home}`} className="flex min-h-[3rem] items-center gap-2 rounded-xl">
+                  <img src="/favicon.svg" alt="" className="h-9 w-9" />
+                  SunoSaathi
+                </button>
+              </h1>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -571,7 +574,7 @@ export default function App() {
             {(caps.limited || (lang !== "en" && caps.synthesis && !caps.hindiVoice)) && <CapabilityStatus caps={caps} />}
           </header>
 
-          <main id="main" className="flex flex-col gap-4">
+          <main id="main" tabIndex={-1} className="flex flex-col gap-4 outline-none">
             <MicArea
               available={caps.recognition}
               state={micState}

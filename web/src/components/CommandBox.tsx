@@ -24,7 +24,8 @@ export const CommandBox = forwardRef<HTMLInputElement, Props>(function CommandBo
       <label htmlFor="command" className="text-lg font-semibold">
         {t.input.label}
       </label>
-      <div className="flex gap-2">
+      {/* At large text sizes the Send button wraps below instead of squeezing the box. */}
+      <div className="flex flex-wrap gap-2">
         <input
           ref={ref}
           id="command"
@@ -35,9 +36,9 @@ export const CommandBox = forwardRef<HTMLInputElement, Props>(function CommandBo
           placeholder={t.input.placeholder}
           autoComplete="off"
           enterKeyHint="send"
-          className="min-h-[3.5rem] min-w-0 flex-1 rounded-2xl bg-surface px-4 text-lg ring-1 ring-line placeholder:text-muted"
+          className="min-h-[3.5rem] min-w-0 flex-[1_1_12rem] rounded-2xl bg-surface px-4 text-lg ring-2 ring-muted placeholder:text-muted"
         />
-        <button type="submit" className="min-h-[3.5rem] rounded-2xl bg-brand px-5 text-lg font-semibold text-brand-ink">
+        <button type="submit" className="min-h-[3.5rem] grow rounded-2xl bg-brand px-5 text-lg font-semibold text-brand-ink">
           {t.input.send}
         </button>
       </div>

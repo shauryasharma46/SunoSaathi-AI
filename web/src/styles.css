@@ -12,6 +12,7 @@
   --brand: 15 92 77;
   --brand-ink: 255 255 255;
   --ok: 21 128 61;
+  --ok-ink: 255 255 255;
   --warn: 217 119 6;
   color-scheme: light;
 }
@@ -26,6 +27,7 @@
   --brand: 255 221 0;
   --brand-ink: 0 0 0;
   --ok: 0 255 128;
+  --ok-ink: 0 0 0;
   --warn: 255 221 0;
   color-scheme: dark;
 }
@@ -68,10 +70,11 @@ body {
   min-height: 4.5rem;
 }
 .mode-handsfree button {
-  min-width: 4.5rem;
+  /* Never wider than its column (four bar buttons share a phone's width at 200%). */
+  min-width: min(4.5rem, 100%);
 }
 .mode-handsfree .pb-bar {
-  padding-bottom: calc(12rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar-h, 12rem + env(safe-area-inset-bottom)) + 1rem);
 }
 
 /* Simple mode: a little larger base text on top of the chosen size. */
@@ -79,9 +82,23 @@ body {
   font-size: 1.125rem;
 }
 
-/* Room for the fixed two-row bottom bar. */
+/* Room for the fixed bars. Their real heights are measured (useMeasuredHeight), so
+   nothing hides behind them at 200% text; the rem values are only fallbacks. */
 .pb-bar {
-  padding-bottom: calc(10rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--bar-h, 10rem + env(safe-area-inset-bottom)) + 1rem);
+}
+.pt-under-indicator {
+  padding-top: calc(var(--top-h, 4rem) + 0.75rem);
+}
+
+/* Bottom-bar labels: eight buttons share a phone's width, so on narrow screens the
+   label is capped at 3.8vw (about 15px on a 390px phone) instead of breaking
+   mid-word at 200%. Icons stay large and each button keeps its full accessible
+   name; on wider screens labels follow the chosen text size. */
+.bar-label {
+  font-size: min(1em, 3.8vw);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 /* Gentle breathing ring on the status orb while listening or speaking. */

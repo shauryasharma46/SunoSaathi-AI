@@ -168,7 +168,7 @@ export function CommandPanel(p: Props) {
           <div className="flex flex-col gap-2 border-t border-line pt-3">
             <p className="text-lg">{t.result.saveOffer(card.saveOffer.name)}</p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => p.onSave(true)} className="min-h-[3.5rem] rounded-2xl bg-ok text-lg font-bold text-white">
+              <button type="button" onClick={() => p.onSave(true)} className="min-h-[3.5rem] rounded-2xl bg-ok text-lg font-bold text-ok-ink">
                 {t.result.saveYes}
               </button>
               <button type="button" onClick={() => p.onSave(false)} className="min-h-[3.5rem] rounded-2xl bg-bg text-lg font-bold ring-2 ring-line">

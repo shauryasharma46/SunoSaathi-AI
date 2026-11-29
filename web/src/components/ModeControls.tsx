@@ -50,7 +50,7 @@ export function ModeControls({ profile, onChange, numbered }: Props) {
         <p className="text-lg font-semibold" id="text-size-label">
           {t.modes.textSize}: <span data-testid="text-size">{profile.textSize}%</span>
         </p>
-        <div className="flex items-center gap-2" role="group" aria-labelledby="text-size-label">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby="text-size-label">
           <button
             type="button"
             onClick={() => onChange({ textSize: clampTextSize(profile.textSize - 25) })}
@@ -68,7 +68,8 @@ export function ModeControls({ profile, onChange, numbered }: Props) {
             value={profile.textSize}
             onChange={(e) => onChange({ textSize: clampTextSize(Number(e.target.value)) })}
             aria-label={t.modes.textSize}
-            className="h-10 flex-1 accent-[rgb(var(--brand))]"
+            aria-valuetext={`${profile.textSize}%`}
+            className="h-10 min-w-0 flex-[1_1_6rem] accent-[rgb(var(--brand))]"
           />
           <button
             type="button"

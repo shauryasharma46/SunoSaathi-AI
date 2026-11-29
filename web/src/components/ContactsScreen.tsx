@@ -17,6 +17,9 @@ export function ContactsScreen({ contacts, onAdd, onRemove, onClose }: Props) {
   const [phone, setPhone] = useState("");
   const [nick, setNick] = useState("");
   const [error, setError] = useState("");
+  const [badField, setBadField] = useState<"name" | "phone" | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -24,13 +27,19 @@ export function ContactsScreen({ contacts, onAdd, onRemove, onClose }: Props) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return setError(t.contacts.nameRequired);
+    const fail = (field: "name" | "phone", msg: string) => {
+      setError(msg);
+      setBadField(field);
+      (field === "name" ? nameRef : phoneRef).current?.focus();
+    };
+    if (!name.trim()) return fail("name", t.contacts.nameRequired);
     const normalized = normalizeIndianMobile(phone);
-    if (!normalized) return setError(t.contacts.invalidPhone);
+    if (!normalized) return fail("phone", t.contacts.invalidPhone);
     const c = makeContact(name, normalized, nick);
     onAdd(c);
     setNotice(t.contacts.added(c.name));
     setError("");
+    setBadField(null);
     setName("");
     setPhone("");
     setNick("");
@@ -45,8 +54,8 @@ export function ContactsScreen({ contacts, onAdd, onRemove, onClose }: Props) {
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-6">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="contacts-title" ref={headingRef} tabIndex={-1} className="text-3xl font-bold">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="contacts-title" ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-3xl font-bold">
             {t.contacts.title}
           </h2>
           <button type="button" onClick={onClose} className="min-h-[3.5rem] rounded-2xl px-5 text-lg font-semibold ring-2 ring-line">
@@ -77,25 +86,33 @@ export function ContactsScreen({ contacts, onAdd, onRemove, onClose }: Props) {
           <h3 className="text-xl font-bold">{t.contacts.add}</h3>
           <label className="flex flex-col gap-1 text-lg font-semibold">
             {t.contacts.name}
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal ring-1 ring-line" />
+            <input
+              ref={nameRef}
+              aria-invalid={badField === "name" || undefined}
+              aria-describedby={badField === "name" ? "contact-error" : undefined}
+              value={name}
+              onChange={(e) => setName(e.target.value)} maxLength={40} className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal ring-2 ring-muted" />
           </label>
           <label className="flex flex-col gap-1 text-lg font-semibold">
             {t.contacts.phone}
             <input
+              ref={phoneRef}
+              aria-invalid={badField === "phone" || undefined}
+              aria-describedby={badField === "phone" ? "contact-error" : undefined}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               inputMode="tel"
               autoComplete="tel"
               maxLength={16}
-              className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal tabular-nums ring-1 ring-line"
+              className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal tabular-nums ring-2 ring-muted"
             />
           </label>
           <label className="flex flex-col gap-1 text-lg font-semibold">
             {t.contacts.nickname}
-            <input value={nick} onChange={(e) => setNick(e.target.value)} maxLength={80} className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal ring-1 ring-line" />
+            <input value={nick} onChange={(e) => setNick(e.target.value)} maxLength={80} className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal ring-2 ring-muted" />
             <span className="text-sm font-normal text-muted">{t.contacts.nicknameHint}</span>
           </label>
-          <p role="alert" className="min-h-[1.5rem] font-semibold text-red-700">
+          <p id="contact-error" role="alert" className="min-h-[1.5rem] font-semibold text-red-700">
             {error}
           </p>
           <button type="submit" className="min-h-[3.5rem] rounded-2xl bg-brand text-lg font-bold text-brand-ink">

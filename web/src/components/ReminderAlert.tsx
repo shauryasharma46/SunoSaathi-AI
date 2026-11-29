@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useLang } from "../i18n";
 import type { Reminder } from "../state/reminders";
+import { useRestoreFocus } from "./useRestoreFocus";
 
 /**
  * Full-screen visual alert so a reminder never depends on sound. The pulse is
@@ -10,6 +11,7 @@ import type { Reminder } from "../state/reminders";
 export function ReminderAlert({ reminder, onDismiss }: { reminder: Reminder; onDismiss: () => void }) {
   const { t } = useLang();
   const btn = useRef<HTMLButtonElement>(null);
+  useRestoreFocus();
   useEffect(() => btn.current?.focus(), []);
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="alert-title" aria-describedby="alert-text" className="reminder-flash fixed inset-0 z-[60] flex flex-col items-center justify-center gap-8 p-6 text-center">

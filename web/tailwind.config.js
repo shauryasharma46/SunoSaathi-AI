@@ -12,6 +12,7 @@ export default {
         brand: "rgb(var(--brand) / <alpha-value>)",
         "brand-ink": "rgb(var(--brand-ink) / <alpha-value>)",
         ok: "rgb(var(--ok) / <alpha-value>)",
+        "ok-ink": "rgb(var(--ok-ink) / <alpha-value>)",
         warn: "rgb(var(--warn) / <alpha-value>)",
       },
       fontFamily: {

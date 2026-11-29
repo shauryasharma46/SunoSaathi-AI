@@ -167,7 +167,8 @@ describe("hands-free mode", () => {
     expect(mic().started).toBe(true);
     expect(screen.getByTestId("keys-hint")).toHaveTextContent("Space = mic");
     expect(css).toMatch(/\.mode-handsfree button[^{]*\{[^}]*min-height:\s*4\.5rem/);
-    expect(css).toMatch(/\.mode-handsfree button\s*\{[^}]*min-width:\s*4\.5rem/);
+    // 4.5rem wide, but never wider than its column (so 200% text does not push the bar off-screen).
+    expect(css).toMatch(/\.mode-handsfree button\s*\{[^}]*min-width:\s*min\(4\.5rem,\s*100%\)/);
   });
 
   it("if Chrome refuses the automatic start, it says a tap is needed (not 'permission denied')", () => {

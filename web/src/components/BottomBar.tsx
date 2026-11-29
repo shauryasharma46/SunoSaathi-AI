@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { useLang } from "../i18n";
+import { useMeasuredHeight } from "./useMeasuredHeight";
 import { Icon, type IconName } from "./Icon";
 
 export type BarKey = "call" | "whatsapp" | "youtube" | "shorts" | "reels" | "google" | "reminder" | "emergency";
@@ -36,9 +38,11 @@ export function BottomBar({ onPress, simple = false, showKeys = false }: Props) 
   const { t } = useLang();
   const keys = barKeys(simple);
   const items = ITEMS.filter((i) => keys.includes(i.key));
+  const nav = useRef<HTMLElement>(null);
+  useMeasuredHeight(nav, "--bar-h");
   return (
-    <nav aria-label={t.bar.label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <ul className={`mx-auto grid max-w-xl gap-1 p-1.5 ${simple ? "grid-cols-3" : "grid-cols-4"}`}>
+    <nav ref={nav} aria-label={t.bar.label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <ul className={`mx-auto grid max-w-xl gap-1 px-1 py-1.5 ${simple ? "grid-cols-3" : "grid-cols-4"}`}>
         {items.map(({ key, icon, danger }, i) => (
           <li key={key}>
             <button
@@ -58,7 +62,7 @@ export function BottomBar({ onPress, simple = false, showKeys = false }: Props) 
               <span className={danger ? "text-white" : "text-brand"}>
                 <Icon name={icon} className={simple ? "h-9 w-9" : "h-7 w-7"} />
               </span>
-              {t.bar[key]}
+              <span className="bar-label max-w-full text-center leading-tight">{t.bar[key]}</span>
             </button>
           </li>
         ))}

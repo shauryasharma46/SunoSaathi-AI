@@ -20,9 +20,9 @@ export function VoiceSettings({ voices, current, preferredURI, rate, hindiVoice,
   return (
     <section aria-labelledby="voice-settings-title" className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line" data-testid="voice-settings">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="voice-settings-title" className="text-xl font-bold">
+        <h3 id="voice-settings-title" className="text-xl font-bold">
           {t.voice.settings}
-        </h2>
+        </h3>
         {onClose && (
           <button type="button" onClick={onClose} className="min-h-[3rem] rounded-xl px-4 font-semibold ring-1 ring-line">
             {t.voice.close}
@@ -41,7 +41,7 @@ export function VoiceSettings({ voices, current, preferredURI, rate, hindiVoice,
         <select
           value={preferredURI ?? ""}
           onChange={(e) => onVoice(e.target.value || null)}
-          className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal ring-1 ring-line"
+          className="min-h-[3.25rem] rounded-xl bg-bg px-3 font-normal ring-2 ring-muted"
         >
           <option value="">
             {t.voice.auto}

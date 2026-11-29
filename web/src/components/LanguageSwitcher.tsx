@@ -4,9 +4,9 @@ import { LANGUAGES, STRINGS, useLang } from "../i18n";
 export function LanguageSwitcher({ big = false }: { big?: boolean }) {
   const { lang, t, setLang } = useLang();
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="sr-only">{t.chooseLanguage}</legend>
-      <div className={`flex rounded-full bg-surface p-1 ring-1 ring-line ${big ? "w-full" : "w-fit"}`} role="radiogroup" aria-label={t.chooseLanguage}>
+      <div className={`flex max-w-full flex-wrap rounded-3xl bg-surface p-1 ring-1 ring-line ${big ? "w-full" : "w-fit"}`} role="radiogroup" aria-label={t.chooseLanguage}>
         {LANGUAGES.map((code) => {
           const selected = code === lang;
           return (

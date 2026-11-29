@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useLang } from "../i18n";
 import { Icon } from "./Icon";
+import { useRestoreFocus } from "./useRestoreFocus";
 
 export interface ConfirmDialogProps {
   title: string;
@@ -24,6 +25,7 @@ export function ConfirmDialog({ title, body, details, badge, onYes, onNo, onVoic
   const { t } = useLang();
   const yesRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  useRestoreFocus();
 
   useEffect(() => {
     yesRef.current?.focus();
@@ -95,7 +97,7 @@ export function ConfirmDialog({ title, body, details, badge, onYes, onNo, onVoic
           </div>
         )}
         <div className="mt-auto grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <button ref={yesRef} type="button" onClick={onYes} className="min-h-[6rem] rounded-3xl bg-ok text-3xl font-bold text-white shadow-md">
+          <button ref={yesRef} type="button" onClick={onYes} className="min-h-[6rem] rounded-3xl bg-ok text-3xl font-bold text-ok-ink shadow-md">
             {t.confirm.yes}
           </button>
           <button type="button" onClick={onNo} className="min-h-[6rem] rounded-3xl bg-surface text-3xl font-bold text-ink ring-4 ring-line">

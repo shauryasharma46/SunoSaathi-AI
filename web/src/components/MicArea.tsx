@@ -49,20 +49,23 @@ const ORB: Record<Activity, string> = {
 export function MicArea({ available, state, activity, interim, onStart, onStop, onTalkNow, captions = false, keysHint = false }: Props) {
   const { t } = useLang();
   const on = state !== "off";
+  const busy = state === "listening" || state === "speaking";
   const label = !on ? t.voice.start : state === "wake" ? t.voice.talkNow : t.voice.state[activity];
   return (
     <section className="flex flex-col items-center gap-3 py-2" aria-label={t.voice.start}>
       <button
         type="button"
-        onClick={on ? onTalkNow : onStart}
-        disabled={!available || state === "listening" || state === "speaking"}
+        onClick={busy ? undefined : on ? onTalkNow : onStart}
+        // Unavailable: truly disabled. Busy (listening/speaking): aria-disabled, so keyboard focus stays on the button.
+        disabled={!available}
+        aria-disabled={busy || undefined}
         aria-describedby={available ? "tab-only" : "mic-unavailable"}
-        className={`flex h-44 w-44 flex-col items-center justify-center gap-1 rounded-full text-center text-lg font-bold leading-tight shadow-xl ring-[12px] transition-colors disabled:cursor-default ${ORB[activity]} ${
+        className={`flex aspect-square w-[min(11rem,64vw)] flex-col items-center justify-center gap-1 rounded-full text-center text-lg font-bold leading-tight shadow-xl ring-[12px] transition-colors disabled:cursor-default aria-disabled:cursor-default ${ORB[activity]} ${
           available ? "" : "opacity-50"
         }`}
       >
-        <Icon name="mic" className="h-14 w-14" />
-        <span className="px-4">{label}</span>
+        <Icon name="mic" className="h-[28%] w-[28%] shrink-0" />
+        <span className="break-words px-4">{label}</span>
       </button>
 
       {/* Every state as icon + colour + words: never colour or sound alone. */}
