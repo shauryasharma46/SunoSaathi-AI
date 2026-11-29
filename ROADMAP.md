@@ -8,7 +8,9 @@ A browser cannot do these. They need an Android app with the right system permis
 
 - **Device brightness** (today: in-app dimming only, and the app says so).
 - **Flashlight** and **volume** control.
-- **Reading the phone's contacts** (today: contacts saved in the browser only).
+- **Reading and syncing the phone's contacts automatically** (today: a one-time import from a
+  `.vcf`/`.csv` file, or Android Chrome's contact picker, saved in this browser only; at most 2000
+  contacts and 5 MB per file; changes on the phone need a new import).
 - **Placing calls directly** without the dialler (today: the dialler opens with the number filled in;
   the user presses Call).
 - **Wake word and lock-screen activation** ("Hey Saathi" while the phone is locked) through Android's

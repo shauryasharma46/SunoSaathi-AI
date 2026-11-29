@@ -66,3 +66,35 @@ export function formatPhone(phone: string): string {
   const m = /^\+91(\d{5})(\d{5})$/.exec(phone);
   return m ? `+91 ${m[1]} ${m[2]}` : phone;
 }
+
+/**
+ * Any phone number from an address book, as E.164. India (+91) is the default
+ * country: "+91 98765 43210", "098765 43210", "98765-43210", "0751 234 5678"
+ * all become +91…; "+44 20 7946 0958" and "0044…" keep their own country code.
+ * Short codes, toll-free and junk return null.
+ */
+export function normalizePhoneE164(raw: string): string | null {
+  const text = toAsciiDigitsOnly(raw).trim();
+  if (!/\d/.test(text)) return null;
+  const main = text.replace(/\s*(?:ext\.?|x|#)\s*\d+$/i, ""); // drop extensions
+  const plus = /^\s*\+/.test(main);
+  let d = main.replace(/\D/g, "");
+  if (plus || d.startsWith("00")) {
+    if (!plus) d = d.slice(2);
+    if (d.startsWith("91")) return indian(d.slice(2), true);
+    return /^[1-9]\d{7,14}$/.test(d) ? `+${d}` : null;
+  }
+  if (d.length === 12 && d.startsWith("91")) return indian(d.slice(2), true);
+  if (d.length === 11 && d.startsWith("0")) return indian(d.slice(1), true);
+  return indian(d, false);
+}
+
+/** Ten Indian digits: any landline/mobile when a 0 or +91 prefix said so, otherwise mobiles (6-9) only. */
+function indian(d: string, prefixed: boolean): string | null {
+  if (d.length !== 10) return null;
+  return (prefixed ? /^[1-9]\d{9}$/ : /^[6-9]\d{9}$/).test(d) ? `+91${d}` : null;
+}
+
+function toAsciiDigitsOnly(s: string): string {
+  return s.replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 0x0966));
+}

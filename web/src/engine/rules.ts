@@ -46,6 +46,9 @@ const MEDIA_VERBS = new Set(
   ["chalao", "chala", "chalaiye", "bajao", "baja", "sunao", "suna", "lagao", "laga", "play", "चलाओ", "चला", "चलाइए", "बजाओ", "बजा", "सुनाओ", "सुना", "लगाओ", "लगा"].map(keyOf),
 );
 
+/** Words around "save as contact" that are never part of the name. */
+const CONTACT_WORDS = new Set(["contact", "contacts", "kontakt", "कॉन्टैक्ट", "कांटेक्ट", "naam", "नाम", "name", "mobile", "मोबाइल"].map(keyOf));
+
 export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
   const text = joinSplitWords(input.trim()).slice(0, MAX_INPUT_LENGTH);
   const baseTokens = tokenize(text);
@@ -108,10 +111,21 @@ export function parseRules(input: string, ctx: ParseContext): ParseOutcome {
     return done("set_reminder", 0.95, { message: subject, time: parsed.date.toISOString() });
   }
 
+  // 5b. Save a number: "Rahul ka number 9876543210 save karo". The UI confirms before saving.
+  if (has(head, "SAVE") && (phone || has(head, "NUMBER") || head.some((t) => CONTACT_WORDS.has(t.key)))) {
+    const name = extractPhrase(
+      head,
+      (t, i) => tagged(t, ["SAVE", "NUMBER", "CALL"]) || CONTACT_WORDS.has(t.key) || (phone?.used.has(i) ?? false),
+    );
+    return done("save_contact", 0.9, { contact: name ? name.slice(0, 40) : null });
+  }
+
   // 6. Messages: SMS or WhatsApp, to a contact or a number.
   const isSms = has(head, "SMS");
   const wantsMessage = isSms || has(head, "MESSAGE") || (splitIdx >= 0 && hasAny(head, ["SEND", "WHATSAPP"]));
-  const contactInHead = matchContact(head, ctx.contacts);
+  // Fillers stay in for matching: "bhai" is politeness in general but a relation label on a contact.
+  const headWithFillers = splitIdx >= 0 ? tokens.filter((t) => t.end <= core[splitIdx].start) : tokens;
+  const contactInHead = matchContact(headWithFillers, ctx.contacts);
   const whatsappToPerson = has(head, "WHATSAPP") && !hasAny(head, ["OPEN", "STATUS", "WEB"]) && (contactInHead.score >= 0.9 || !!phone);
   if (wantsMessage || whatsappToPerson) {
     const intent = isSms ? "send_sms" : "whatsapp_message";

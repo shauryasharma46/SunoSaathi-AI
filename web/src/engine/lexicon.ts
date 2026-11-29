@@ -8,7 +8,7 @@ export type Concept =
   | "CALL" | "MESSAGE" | "SMS" | "SEND" | "WHATSAPP" | "STATUS" | "WEB" | "OPEN" | "YOUTUBE" | "SPOTIFY" | "PLAY"
   | "GOOGLE" | "SEARCH" | "MAPS" | "GO" | "REMIND" | "LIST" | "TIME_WORD" | "DAY_WORD" | "QUESTION" | "WH"
   | "NOW" | "TODAY" | "YES" | "NO" | "NEG" | "SPEAK" | "SCREEN" | "ANSWER" | "ONLY"
-  | "EMERGENCY" | "BRIGHTNESS" | "DIM" | "UP" | "DOWN" | "HELP" | "CAN" | "INFO" | "NUMBER";
+  | "EMERGENCY" | "BRIGHTNESS" | "DIM" | "UP" | "DOWN" | "HELP" | "CAN" | "INFO" | "NUMBER" | "SAVE";
 
 const LEXICON: Record<Concept, string[]> = {
   CALL: ["call", "kol", "caal", "कॉल", "काल", "कोल", "phone", "fone", "फ़ोन", "फोन", "dial", "ring", "milao", "मिलाओ", "मिला"],
@@ -59,6 +59,7 @@ const LEXICON: Record<Concept, string[]> = {
   CAN: ["sakte", "sakti", "sakta", "सकते", "सकती", "सकता", "can"],
   INFO: ["weather", "mausam", "मौसम", "news", "khabar", "khabrein", "खबर", "ख़बर", "samachar", "समाचार", "score", "cricket", "price", "bhav", "भाव"],
   NUMBER: ["number", "nambar", "नंबर"],
+  SAVE: ["save", "sev", "seve", "सेव", "सेव़", "store", "jodo", "jod", "jodiye", "जोड़ो", "जोड़", "जोड़िए", "जोडो", "add"],
 };
 
 interface Entry {

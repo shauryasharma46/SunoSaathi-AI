@@ -1,3 +1,5 @@
+import type { RelationId } from "../engine/relations";
+
 /**
  * Exactly three languages are in scope. Adding a language means adding a
  * code here, a strings file, and locale entries; nothing else changes.
@@ -154,6 +156,7 @@ export interface Strings {
     site: (name: string) => string;
     whatsappOpen: string;
     whatsappStatus: string;
+    saveContact: (name: string) => string;
     time: string;
     date: string;
     reminders: string;
@@ -172,6 +175,7 @@ export interface Strings {
     notSaved: (name: string) => string;
     numberFor: (name: string) => string;
     badNumber: string;
+    saveName: string;
     didYouMean: (name: string) => string;
     message: (name: string) => string;
     time: string;
@@ -194,6 +198,10 @@ export interface Strings {
     smsBody: string;
     emergencyBody: string;
     reminderBody: string;
+    saveContact: (name: string) => string;
+    saveContactBody: string;
+    name: string;
+    oldNumber: string;
     number: string;
     message: string;
     when: string;
@@ -244,6 +252,8 @@ export interface Strings {
     saveYes: string;
     saveNo: string;
     saved: (name: string) => string;
+    contactExists: (name: string) => string;
+    contactSaveFailed: string;
     remindersNone: string;
     remindersCount: (n: number) => string;
   };
@@ -271,6 +281,27 @@ export interface Strings {
     invalidPhone: string;
     nameRequired: string;
     added: (name: string) => string;
+    importTitle: string;
+    importButton: string;
+    importHint: string;
+    /** Never "synced": a browser copies a file once, it cannot sync an address book. */
+    imported: (imported: number, skipped: number) => string;
+    importNothing: string;
+    importFailed: string;
+    importTooBig: string;
+    limit: (max: number) => string;
+    pickPhone: string;
+    pickUnsupported: string;
+    pickFailed: string;
+    saveFailed: string;
+    relation: string;
+    relationNone: string;
+    relations: Record<RelationId, string>;
+    search: string;
+    count: (n: number) => string;
+    showMore: (n: number) => string;
+    noMatch: string;
+    otherNumbers: string;
   };
 
   /** First-run setup and the four combinable accessibility modes. */

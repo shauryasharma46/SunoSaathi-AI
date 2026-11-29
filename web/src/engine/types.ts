@@ -1,4 +1,5 @@
 import type { Lang } from "../i18n/types";
+import type { RelationId } from "./relations";
 
 export const INTENTS = [
   "call",
@@ -6,6 +7,7 @@ export const INTENTS = [
   "send_sms",
   "emergency_call",
   "open_whatsapp",
+  "save_contact",
   "open_youtube",
   "open_spotify",
   "open_site",
@@ -50,7 +52,12 @@ export interface Contact {
   id: string;
   name: string;
   aliases: string[];
+  /** Main number, E.164 (+91… for India). */
   phone: string;
+  /** Other numbers from an import, shown but not dialled automatically. */
+  otherPhones?: string[];
+  /** Relation label set by the user ("son", "mother"…), matched by voice like an alias. */
+  relation?: RelationId;
   /** Shipped demo entry with a fictional number. */
   demo?: boolean;
 }

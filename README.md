@@ -37,6 +37,9 @@ Develop: `npm install`, `npm test`, `npm run build && npm start`.
 | "WhatsApp status kholo" | Opens WhatsApp and says "Neeche Status tab dabayiye" (there is no direct status link) | Opens another app |
 | "Google par weather search karo" | Opens Google search | Opens another app |
 | "Gwalior station ka raasta" | Opens Google Maps directions | Opens another app |
+| "Rahul ka number 9876543210 save karo" | Full-screen Haan/Nahi with name and number → saved in this browser → read back → "Rahul save ho gaya" | Working |
+| Contacts → "Import contacts" (.vcf / Google .csv) | Parsed on the device, never uploaded → "X contacts import hue, Y chhod diye" | Working |
+| "Mummy ko call karo", "bete ko message bhejo" | Uses the relation label you set on a contact (beta, beti, papa, mummy, pati/patni, bhai, behen, pota/poti, doctor, dost) | Opens another app |
 | "Kal subah 7 baje dawa ki yaad dilana" | Confirm → saved in this browser → read back → "Reminder set" | Working (only while the app is open) |
 | "Mere reminders dikhao" | Lists reminders, with remove buttons | Working |
 | "Abhi kitna time hua hai?", "Aaj kaunsa din hai?" | Answered on the device | Working |
@@ -73,6 +76,37 @@ favourites, all from official channels such as T-Series Bhakti Sagar) and
 endpoint and its title confirmed; never add an ID without the same check. Browsers may block
 autoplay, so the app always says to press Play if the video does not start, and never says that
 anything is playing.
+
+### Importing contacts (keyless, on the device)
+
+A web page cannot read the phone's address book by itself. Instead you give SunoSaathi a copy, once:
+Settings → Contacts → **Import contacts**. The file is read in the browser and never uploaded; this
+is a one-time copy, not a sync, so later changes on the phone do not appear until you import again.
+
+- **Formats:** vCard `.vcf` (2.1, 3.0, 4.0, including folded lines and quoted-printable Hindi names)
+  and Google Contacts `.csv`. Several numbers per contact are kept (an Indian mobile is used for
+  calls, the rest are shown). Numbers are normalised to E.164 with +91 as the default
+  (`+91 98765 43210`, `098765 43210`, `98765-43210` → `+919876543210`); contacts without a valid
+  number, toll-free/short codes and numbers already saved are skipped, and the app shows
+  "X contacts import hue, Y chhod diye". Duplicates are merged by number.
+- **Limit:** at most 2000 contacts in total (files up to 5 MB). The list shows 50 at a time with a
+  search box.
+- **Relations:** each contact has a "Rishta" picker (son, daughter, father, mother, wife, husband,
+  brother, sister, grandchild, doctor, friend), so "papa ko call karo" works with imported contacts.
+  Saying "Papa ka number … save karo" sets it automatically.
+- **Android Chrome:** a **Phone se chunein** button uses the Contact Picker API
+  (`navigator.contacts.select`, HTTPS or localhost only); you pick which contacts to share. Other
+  browsers show a one-line explanation instead.
+
+How to export a file:
+
+- **Google Contacts** (Android phones usually sync here): open contacts.google.com on a computer →
+  Export (left menu, or ⋮) → choose **Google CSV** or **vCard (for iOS Contacts)** → Export.
+- **iPhone:** Contacts app → Lists → long-press **All Contacts** (or select contacts) → Export →
+  save the `.vcf` to Files, then pick it in SunoSaathi. On a Mac: Contacts app → select all →
+  File → Export → Export vCard. On icloud.com/contacts: select all → ⋯ → Export vCard.
+- **Android (Contacts app):** Contacts → Fix & manage (or ⋮ → Settings) → **Export to file** →
+  save the `.vcf`, then pick it in SunoSaathi (or use **Phone se chunein** in Chrome).
 
 ### Pop-ups and links
 
@@ -120,6 +154,8 @@ Reel or Status was opened.
 - No voice recordings are stored. Contacts and reminders live only in this browser's localStorage.
   Demo contacts (Rahul, Sunita, Doctor Sharma) have fictional numbers and are labelled "Demo".
 - A browser cannot read your phone's contacts, messages or screen, and SunoSaathi never claims to.
+  Imported contacts are a one-time copy from a file you pick (or contacts you choose in Android
+  Chrome's picker); the app says "import hue", never "synced".
 
 ## Language policy
 
@@ -149,5 +185,5 @@ Exactly three languages: **Hindi (hi-IN), English (en-IN), Hinglish**. No others
 ### Future work: needs a native Android app
 
 These are **not possible in a browser** and are on the roadmap (see [ROADMAP.md](ROADMAP.md)):
-changing the device's brightness, flashlight, volume, reading the phone's contacts, placing calls
+changing the device's brightness, flashlight, volume, reading and syncing the phone's contacts automatically, placing calls
 directly (without the dialler), wake word and lock-screen use.

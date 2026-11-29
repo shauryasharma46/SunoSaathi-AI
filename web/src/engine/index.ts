@@ -8,7 +8,8 @@ import type { Contact, ParseContext, ParseMeta, ParseOutcome } from "./types";
 export * from "./types";
 export { validateIntent } from "./schema";
 export type { ContactMatch } from "./contacts";
-export { parsePhoneText, formatPhone, normalizeIndianMobile } from "./phone";
+export { parsePhoneText, formatPhone, normalizeIndianMobile, normalizePhoneE164 } from "./phone";
+export { RELATION_IDS, relationForWord, isRelationId, type RelationId } from "./relations";
 export { siteById, SITES, type Site } from "./sites";
 export { parseTime } from "./time";
 

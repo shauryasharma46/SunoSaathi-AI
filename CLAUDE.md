@@ -31,7 +31,9 @@ any of them.
 - Say "reminder set" only after it is saved to localStorage **and read back**. Reminders fire only
   while the app is open, and the UI says so.
 - Label features "Working", "Opens another app" or "Demo only". Never imply control of other apps,
-  reading WhatsApp or the screen, or access to real contacts.
+  reading WhatsApp or the screen, or access to real contacts. Contacts come only from the user:
+  typed, saved by voice (after Haan/Nahi), or a one-time `.vcf`/`.csv` import / Android contact
+  picker (`state/importContacts.ts`, max 2000). Say "X contacts import hue", never "synced".
 - If speech recognition or a voice for the language is missing, show "Limited" and fall back to
   text and buttons. Never pretend.
 - No voice recordings are stored. Render user text as text (no `innerHTML`). URL-encode everything.
@@ -44,7 +46,7 @@ any of them.
   (a stub that returns 503 `key_not_set`; the client falls back to rules).
 - Intent shape: `{intent, contact, message, time, query, language, confidence}`. Allowed intents
   (`web/src/engine/types.ts`): call, whatsapp_message, send_sms, emergency_call, open_whatsapp,
-  open_youtube, open_spotify, open_site, google_search, maps_directions, set_reminder, list_reminders, ask_time,
+  open_youtube, open_spotify, open_site, save_contact, google_search, maps_directions, set_reminder, list_reminders, ask_time,
   ask_date, help, set_brightness, confirm_yes, confirm_no, change_mode, unknown.
   Confidence < 0.6 → one clarifying question.
 - `web/src/engine/` parses; `web/src/assistant/planner.ts` turns a parse into ask / confirm / open /

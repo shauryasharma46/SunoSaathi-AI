@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HTML_LANG, LangContext, STRINGS, isLang, type Lang, type Strings } from "./i18n";
 import { readJSON, writeJSON } from "./state/storage";
-import { loadContacts, makeContact, saveContacts } from "./state/contacts";
+import { loadContacts, makeContact, saveContacts, upsertContact } from "./state/contacts";
 import { addReminder, dueReminders, loadReminders, saveReminders, upcoming, type Reminder } from "./state/reminders";
 import { useVoices, useCapabilities } from "./speech/useCapabilities";
 import { bestVoice, speaksDevanagari } from "./speech/capabilities";
@@ -9,7 +9,7 @@ import { useSpeaker } from "./speech/useSpeaker";
 import { EARPHONE_MIC_REOPEN_DELAY_MS, MIC_REOPEN_DELAY_MS } from "./speech/voiceLoop";
 import { useVoiceLoop } from "./speech/useVoiceLoop";
 import type { MicError, SessionEnd } from "./speech/voiceLoop";
-import { parseCommand, type Contact } from "./engine";
+import { parseCommand, relationForWord, type Contact } from "./engine";
 import {
   answer,
   confirmCopy,
@@ -325,6 +325,20 @@ export default function App() {
       loop.endSession("done");
       return;
     }
+    if (task.type === "save_contact" && task.name && task.phone) {
+      // Say "saved" only after the list was written to storage and read back.
+      const { contacts: next, contact, saved } = upsertContact(contacts, task.name, task.phone, relationForWord(task.name));
+      if (saved) {
+        setContacts(next);
+        updateCard({ kind: "result", tone: "ok", text: t.result.saved(contact.name) });
+        speakPair((s) => s.result.saved(contact.name));
+      } else {
+        updateCard({ kind: "result", tone: "warn", text: t.result.contactSaveFailed });
+        speakPair((s) => s.result.contactSaveFailed);
+      }
+      loop.endSession("done");
+      return;
+    }
     const h = handoff(task, t);
     if (!h) {
       updateCard({ kind: "result", tone: "warn", text: t.result.cancelled });
@@ -336,7 +350,7 @@ export default function App() {
     updateCard(card.kind === "result" ? { ...card, saveOffer: h.saveOffer } : card);
     speaker.speak(ok ? (handoff(task, st)?.status ?? h.status) : st.result.blocked);
     loop.endSession("done");
-  }, [closeConfirm, confirmTask, loop, openWithStatus, speakPair, speaker, st, t, updateCard]);
+  }, [closeConfirm, confirmTask, contacts, loop, openWithStatus, speakPair, speaker, st, t, updateCard]);
 
   const onConfirmNo = useCallback(
     (pick: (s: Strings) => string = (s) => s.result.cancelled) => {
@@ -524,7 +538,7 @@ export default function App() {
 
   const onPickContact = (c: Contact) => {
     const task = pending?.task;
-    const base: Task = task && task.type !== "emergency" && task.type !== "reminder" ? task : { type: "call" };
+    const base: Task = task && task.type !== "emergency" && task.type !== "reminder" && task.type !== "save_contact" ? task : { type: "call" };
     run((pc) => planTask({ ...base, to: { name: c.name, phone: c.phone, contactId: c.id } } as Task, pc), c.name);
   };
 
@@ -620,7 +634,7 @@ export default function App() {
           title={confirm.title}
           body={confirm.body}
           details={confirm.details}
-          badge={confirmTask.type === "reminder" ? t.settings.reminders : t.labels.opensApp}
+          badge={confirmTask.type === "reminder" ? t.settings.reminders : confirmTask.type === "save_contact" ? t.settings.contacts : t.labels.opensApp}
           onYes={onConfirmYes}
           onNo={() => onConfirmNo()}
           onVoice={caps.recognition ? () => loop.beginSession() : undefined}
@@ -631,20 +645,10 @@ export default function App() {
       {contactsOpen && (
         <ContactsScreen
           contacts={contacts}
-          onAdd={(c) =>
-            setContacts((prev) => {
-              const next = [...prev, c];
-              saveContacts(next);
-              return next;
-            })
-          }
-          onRemove={(id) =>
-            setContacts((prev) => {
-              const next = prev.filter((c) => c.id !== id);
-              saveContacts(next);
-              return next;
-            })
-          }
+          onChange={(next) => {
+            setContacts(next);
+            return saveContacts(next);
+          }}
           onClose={() => {
             setContactsOpen(false);
             requestAnimationFrame(() => inputRef.current?.focus());

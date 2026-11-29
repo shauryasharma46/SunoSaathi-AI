@@ -28,9 +28,11 @@ export type Task =
   | { type: "whatsapp"; to?: Recipient; heardName?: string; message?: string }
   | { type: "sms"; to?: Recipient; heardName?: string; message?: string }
   | { type: "emergency" }
-  | { type: "reminder"; time?: string; what?: string };
+  | { type: "reminder"; time?: string; what?: string }
+  /** Save a number in this browser's contacts. `replaces` is the old number of a same-name contact. */
+  | { type: "save_contact"; name?: string; phone?: string; replaces?: string };
 
-export type Ask = "recipient" | "number" | "guess" | "message" | "time" | "youtube" | "google" | "maps";
+export type Ask = "contactName" | "recipient" | "number" | "guess" | "message" | "time" | "youtube" | "google" | "maps";
 
 export interface Pending {
   ask: Ask;
@@ -83,6 +85,8 @@ export function understoodFor(task: Task, t: Strings): string {
       return t.understood.emergency;
     case "reminder":
       return t.understood.reminder;
+    case "save_contact":
+      return t.understood.saveContact(task.name ?? "?");
   }
 }
 
@@ -114,6 +118,13 @@ export function planTask(task: Task, ctx: PlanContext, prefix = ""): Plan {
     case "reminder":
       if (!task.time) return ask("time", t.ask.time);
       return { kind: "confirm", understood, task };
+    case "save_contact": {
+      if (!task.name) return ask("contactName", t.ask.saveName);
+      if (!task.phone) return ask("number", t.ask.numberFor(task.name));
+      const same = contacts.find((c) => c.name.toLowerCase() === task.name!.toLowerCase());
+      if (same && same.phone === task.phone) return { kind: "say", understood, text: t.result.contactExists(same.name) };
+      return { kind: "confirm", understood, task: { ...task, replaces: same?.phone } };
+    }
   }
 }
 
@@ -172,6 +183,9 @@ export function plan(o: ParseOutcome, ctx: PlanContext): Plan {
 
     case "list_reminders":
       return remindersSummary(ctx);
+
+    case "save_contact":
+      return planTask({ type: "save_contact", name: result.contact ?? undefined, phone: meta.phone ?? undefined }, ctx);
 
     case "open_youtube":
       return youtubePlan(result.query, t);
@@ -305,7 +319,7 @@ export function answer(text: string, pending: Pending, ctx: PlanContext): Plan |
 
   switch (pending.ask) {
     case "recipient": {
-      if (!task || task.type === "emergency" || task.type === "reminder") return null;
+      if (!task || task.type === "emergency" || task.type === "reminder" || task.type === "save_contact") return null;
       const phone = parsePhoneText(text);
       if (phone) return planTask({ ...task, to: fromPhone(phone) } as Task, ctx);
       const m = findContact(text, contacts);
@@ -329,16 +343,23 @@ export function answer(text: string, pending: Pending, ctx: PlanContext): Plan |
       return answer(text, { ...pending, ask: "recipient" }, ctx);
     }
 
+    case "contactName": {
+      if (!task || task.type !== "save_contact") return null;
+      const name = text.trim().replace(/\s+/g, " ").slice(0, 40);
+      return name ? planTask({ ...task, name }, ctx) : retry(t.ask.saveName);
+    }
+
     case "number": {
       if (!task) return null;
       const phone = parsePhoneText(text);
+      if (task.type === "save_contact") return phone ? planTask({ ...task, phone }, ctx) : retry(t.ask.badNumber);
       const heard = "heardName" in task ? task.heardName : undefined;
       if (phone) return planTask({ ...task, to: fromPhone(phone, heard) } as Task, ctx);
       return retry(t.ask.badNumber);
     }
 
     case "message": {
-      if (!task || task.type === "call" || task.type === "emergency" || task.type === "reminder") return null;
+      if (!task || task.type === "call" || task.type === "emergency" || task.type === "reminder" || task.type === "save_contact") return null;
       return planTask({ ...task, message: text.trim().slice(0, 300) }, ctx);
     }
 
@@ -398,6 +419,7 @@ export function handoff(task: Task, t: Strings): Handoff | null {
     case "emergency":
       return { url: "tel:112", status: t.result.emergency };
     case "reminder":
+    case "save_contact":
       return null;
   }
 }
@@ -429,6 +451,16 @@ export function confirmCopy(task: Task, t: Strings, now: Date): { title: string;
         details: [
           [c.when, task.time ? t.when(new Date(task.time), now) : "?"],
           [c.what, task.what ?? "Reminder"],
+        ],
+      };
+    case "save_contact":
+      return {
+        title: c.saveContact(task.name ?? "?"),
+        body: c.saveContactBody,
+        details: [
+          [c.name, task.name ?? ""],
+          [c.number, formatPhone(task.phone ?? "")],
+          ...(task.replaces ? ([[c.oldNumber, formatPhone(task.replaces)]] as [string, string][]) : []),
         ],
       };
   }
