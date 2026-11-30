@@ -16,6 +16,10 @@ interface Options {
   onPause?: (done: () => void) => void;
   /** Speech has ended (the mic reopens after its own delay). */
   onResume?: () => void;
+  /** Local voice to retry with if a remote voice stalls. */
+  fallback?: SpeechSynthesisVoice | null;
+  /** Speech stalled with no working voice left; the reply stays on screen. */
+  onTextOnly?: () => void;
 }
 
 /**
@@ -23,11 +27,11 @@ interface Options {
  * chunk being spoken is exposed as `caption`, so nothing is audio-only.
  * `speak` returns false when nothing could be spoken (the mic is then never paused).
  */
-export function useSpeaker({ voice, rate, enabled, earphone = false, onPause, onResume }: Options) {
+export function useSpeaker({ voice, rate, enabled, earphone = false, onPause, onResume, fallback = null, onTextOnly }: Options) {
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState<string | null>(null);
-  const hooks = useRef({ onPause, onResume });
-  hooks.current = { onPause, onResume };
+  const hooks = useRef({ onPause, onResume, onTextOnly });
+  hooks.current = { onPause, onResume, onTextOnly };
 
   const queue = useMemo(
     () =>
@@ -45,6 +49,7 @@ export function useSpeaker({ voice, rate, enabled, earphone = false, onPause, on
             hooks.current.onResume?.();
           },
           onChunk: setCaption,
+          onTextOnly: () => hooks.current.onTextOnly?.(),
         },
       ),
     [],
@@ -65,9 +70,9 @@ export function useSpeaker({ voice, rate, enabled, earphone = false, onPause, on
     (text: string, opts: { force?: boolean } = {}): boolean => {
       if ((!enabled && !opts.force) || !text || !voice) return false;
       if (typeof SpeechSynthesisUtterance === "undefined") return false;
-      return queue.speak(text, { voice, rate, pitch: PITCH, earphone });
+      return queue.speak(text, { voice, rate, pitch: PITCH, earphone, fallback });
     },
-    [enabled, earphone, queue, rate, voice],
+    [enabled, earphone, fallback, queue, rate, voice],
   );
 
   return { speak, cancel, speaking, caption };

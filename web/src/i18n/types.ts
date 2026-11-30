@@ -82,6 +82,25 @@ export interface Strings {
     sample: string;
     noHindi: string;
     close: string;
+    /** Label after a voice name: on-device or online (remote) voice. */
+    local: string;
+    remote: string;
+    preferLocal: string;
+    preferLocalDesc: string;
+    advanced: string;
+    showVoices: string;
+    hideVoices: string;
+    colName: string;
+    colLang: string;
+    colLocal: string;
+    yes: string;
+    no: string;
+    noVoices: string;
+    /** One-time hint when every voice for the language sounds male (gender guessed from names). */
+    onlyMale: string;
+    ok: string;
+    /** Speech stalled and no other voice worked: text only. */
+    stalled: string;
   };
 
   input: { label: string; placeholder: string; send: string };

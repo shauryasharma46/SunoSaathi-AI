@@ -8,6 +8,10 @@
  *   a row garbles the first words in Chrome.
  * - Before the first word we wait until the mic has really closed (`pause(done)`), so
  *   earphones are out of low-quality call mode before audio starts.
+ * - Remote voices (Chrome's "Google …", localService false) stall or cut off more often:
+ *   they get about one sentence per chunk, a start timeout, and on a stall we cancel and
+ *   retry once with the next best local voice; if that also stalls, we stop speaking and
+ *   the reply stays on screen (text only).
  */
 
 /** Longest chunk spoken in one utterance (characters). */
@@ -21,6 +25,10 @@ export const EARPHONE_PRE_SPEECH_GAP_MS = 300;
 /** Safety timeout per chunk: base plus time per character (divided by the speech rate). */
 export const CHUNK_TIMEOUT_BASE_MS = 2500;
 export const CHUNK_TIMEOUT_PER_CHAR_MS = 110;
+/** Remote voices: about one sentence per utterance. */
+export const REMOTE_MAX_CHUNK_CHARS = 100;
+/** Remote voices (and the retry voice): no onstart within this time counts as a stall. */
+export const STALL_START_TIMEOUT_MS = 3000;
 
 export interface SynthLike {
   speak(u: SpeechSynthesisUtterance): void;
@@ -36,6 +44,8 @@ export interface QueueHooks {
   resume(): void;
   /** The text being spoken now (for the on-screen caption), or null when silent. */
   onChunk(text: string | null): void;
+  /** Speech stalled and no working voice was left: the reply stays on screen only. */
+  onTextOnly?(): void;
 }
 
 export interface SpeakSettings {
@@ -43,7 +53,13 @@ export interface SpeakSettings {
   rate: number;
   pitch: number;
   earphone: boolean;
+  /** Local voice to retry with if a remote voice stalls. */
+  fallback?: SpeechSynthesisVoice | null;
+  /** Internal: this is already the retry voice, so a second stall means text only. */
+  retried?: boolean;
 }
+
+const isRemoteVoice = (v: SpeechSynthesisVoice) => v.localService === false;
 
 /** Split into sentences, then cut any long sentence at commas/spaces so no chunk exceeds `max`. */
 export function chunkText(text: string, max = MAX_CHUNK_CHARS): string[] {
@@ -73,10 +89,11 @@ export function chunkText(text: string, max = MAX_CHUNK_CHARS): string[] {
 }
 
 /** What actually gets spoken: earphone mode keeps it to the first sentences, in shorter chunks. */
-export function spokenChunks(text: string, earphone: boolean): string[] {
-  if (!earphone) return chunkText(text, MAX_CHUNK_CHARS);
+export function spokenChunks(text: string, earphone: boolean, remote = false): string[] {
+  const max = Math.min(earphone ? EARPHONE_MAX_CHUNK_CHARS : MAX_CHUNK_CHARS, remote ? REMOTE_MAX_CHUNK_CHARS : Infinity);
+  if (!earphone) return chunkText(text, max);
   const firstSentences = chunkText(text, Number.MAX_SAFE_INTEGER).slice(0, EARPHONE_MAX_SENTENCES).join(" ");
-  return chunkText(firstSentences, EARPHONE_MAX_CHUNK_CHARS);
+  return chunkText(firstSentences, max);
 }
 
 export const chunkTimeoutMs = (chunk: string, rate: number) => CHUNK_TIMEOUT_BASE_MS + (chunk.length * CHUNK_TIMEOUT_PER_CHAR_MS) / Math.max(0.5, rate);
@@ -85,6 +102,7 @@ export class SpeechQueue {
   private gen = 0;
   private active = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private startTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly synth: () => SynthLike | undefined,
@@ -100,7 +118,7 @@ export class SpeechQueue {
   speak(text: string, s: SpeakSettings): boolean {
     const synth = this.synth();
     if (!synth || !text) return false;
-    const chunks = spokenChunks(text, s.earphone);
+    const chunks = spokenChunks(text, s.earphone, isRemoteVoice(s.voice));
     if (!chunks.length) return false;
 
     const g = ++this.gen;
@@ -149,20 +167,45 @@ export class SpeechQueue {
       moved = true;
       this.next(g, chunks, i + 1, s);
     };
+    // Remote voices and the retry voice are watched for stalls; local voices just move on.
+    const watched = isRemoteVoice(s.voice) || !!s.retried;
+    const stall = () => {
+      if (moved || g !== this.gen) return;
+      moved = true;
+      this.clearTimer();
+      this.safeCancel(synth);
+      const fb = s.fallback;
+      if (!s.retried && fb && !isRemoteVoice(fb) && fb !== s.voice) {
+        // Retry this chunk once with the local voice, and keep it for the rest of the reply.
+        this.next(g, chunks, i, { ...s, voice: fb, fallback: null, retried: true });
+      } else {
+        this.hooks.onTextOnly?.();
+        this.finish(g);
+      }
+    };
     const u = this.makeUtterance(chunk);
     u.voice = s.voice;
     u.lang = s.voice.lang;
     u.rate = s.rate;
     u.pitch = s.pitch;
     u.onend = go;
-    u.onerror = go;
+    u.onerror = watched ? stall : go;
+    if (watched) {
+      u.onstart = () => {
+        if (this.startTimer) clearTimeout(this.startTimer);
+        this.startTimer = null;
+      };
+      this.startTimer = setTimeout(stall, STALL_START_TIMEOUT_MS);
+    }
     this.hooks.onChunk(chunk);
-    // A missing onend (a known Chrome bug) moves on after a generous estimate.
-    this.timer = setTimeout(go, chunkTimeoutMs(chunk, s.rate));
+    // A missing onend (a known Chrome bug) moves on after a generous estimate;
+    // for a watched voice it counts as a stall.
+    this.timer = setTimeout(watched ? stall : go, chunkTimeoutMs(chunk, s.rate));
     try {
       synth.speak(u);
     } catch {
-      go();
+      if (watched) stall();
+      else go();
     }
   }
 
@@ -176,7 +219,9 @@ export class SpeechQueue {
 
   private clearTimer(): void {
     if (this.timer) clearTimeout(this.timer);
+    if (this.startTimer) clearTimeout(this.startTimer);
     this.timer = null;
+    this.startTimer = null;
   }
 
   private safeCancel(synth: SynthLike): void {

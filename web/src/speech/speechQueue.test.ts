@@ -6,6 +6,8 @@ import {
   EARPHONE_MAX_SENTENCES,
   EARPHONE_PRE_SPEECH_GAP_MS,
   MAX_CHUNK_CHARS,
+  REMOTE_MAX_CHUNK_CHARS,
+  STALL_START_TIMEOUT_MS,
   SpeechQueue,
   spokenChunks,
   type SynthLike,
@@ -19,6 +21,7 @@ interface FakeU {
   lang: string;
   rate: number;
   pitch: number;
+  onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: (() => void) | null;
 }
@@ -40,10 +43,11 @@ function setup(opts: { speaking?: boolean } = {}) {
     }),
     resume: vi.fn(() => events.push("resume")),
     onChunk: vi.fn((t: string | null) => events.push(t === null ? "caption:off" : `caption:${t}`)),
+    onTextOnly: vi.fn(() => events.push("textOnly")),
   };
   const q = new SpeechQueue(
     () => synth,
-    (text) => ({ text, voice: null, lang: "", rate: 1, pitch: 1, onend: null, onerror: null }) as unknown as SpeechSynthesisUtterance,
+    (text) => ({ text, voice: null, lang: "", rate: 1, pitch: 1, onstart: null, onend: null, onerror: null }) as unknown as SpeechSynthesisUtterance,
     hooks,
   );
   const voice = { lang: "hi-IN", name: "Lekha" } as SpeechSynthesisVoice;
@@ -169,5 +173,88 @@ describe("earphone mode", () => {
     spoken[0].onend!();
     spoken[1].onend!();
     expect(spoken).toHaveLength(EARPHONE_MAX_SENTENCES);
+  });
+});
+
+describe("remote (online) voices", () => {
+  const google = { lang: "hi-IN", name: "Google हिन्दी", localService: false } as SpeechSynthesisVoice;
+  const lekha = { lang: "hi-IN", name: "Lekha", localService: true } as SpeechSynthesisVoice;
+  const long = "Pehla vakya thoda lamba hai, ismein kai shabd hain aur yeh aage bhi chalta rehta hai taaki sau akshar se zyada ho jaaye. Doosra.";
+
+  it("speak about one sentence per chunk (shorter limit)", () => {
+    expect(REMOTE_MAX_CHUNK_CHARS).toBeLessThan(MAX_CHUNK_CHARS);
+    for (const c of spokenChunks(long, false, true)) expect(c.length).toBeLessThanOrEqual(REMOTE_MAX_CHUNK_CHARS);
+    expect(spokenChunks(long, false, true).length).toBeGreaterThan(spokenChunks(long, false, false).length);
+  });
+
+  it("a remote voice that never starts is cancelled and the chunk retried once with the local fallback", () => {
+    const { q, synth, spoken, hooks, settings, releaseMic } = setup();
+    q.speak("Ek. Do.", { ...settings, voice: google, fallback: lekha });
+    releaseMic();
+    expect(spoken.map((u) => [u.text, (u.voice as SpeechSynthesisVoice).name])).toEqual([["Ek.", "Google हिन्दी"]]);
+    vi.advanceTimersByTime(STALL_START_TIMEOUT_MS);
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(spoken.map((u) => [u.text, (u.voice as SpeechSynthesisVoice).name]).at(-1)).toEqual(["Ek.", "Lekha"]);
+    spoken.at(-1)!.onstart!();
+    spoken.at(-1)!.onend!();
+    expect(spoken.at(-1)!.text).toBe("Do.");
+    expect((spoken.at(-1)!.voice as SpeechSynthesisVoice).name).toBe("Lekha"); // rest of the reply stays local
+    spoken[0].onend?.(); // a late event from the cancelled utterance is ignored
+    expect(spoken).toHaveLength(3);
+    spoken.at(-1)!.onstart!();
+    spoken.at(-1)!.onend!();
+    expect(hooks.resume).toHaveBeenCalledTimes(1);
+    expect(hooks.onTextOnly).not.toHaveBeenCalled();
+  });
+
+  it("if the retry voice stalls too, stop speaking: text only, and the mic resumes", () => {
+    const { q, spoken, hooks, events, settings, releaseMic } = setup();
+    q.speak("Ek. Do.", { ...settings, voice: google, fallback: lekha });
+    releaseMic();
+    vi.advanceTimersByTime(STALL_START_TIMEOUT_MS);
+    vi.advanceTimersByTime(STALL_START_TIMEOUT_MS);
+    expect(spoken).toHaveLength(2);
+    expect(hooks.onTextOnly).toHaveBeenCalledTimes(1);
+    expect(events.slice(-3)).toEqual(["textOnly", "caption:off", "resume"]);
+  });
+
+  it("no local fallback: a stall goes straight to text only", () => {
+    const { q, hooks, settings, releaseMic } = setup();
+    q.speak("Ek.", { ...settings, voice: google, fallback: null });
+    releaseMic();
+    vi.advanceTimersByTime(STALL_START_TIMEOUT_MS);
+    expect(hooks.onTextOnly).toHaveBeenCalledTimes(1);
+    expect(hooks.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("an error from a remote voice counts as a stall", () => {
+    const { q, spoken, settings, releaseMic } = setup();
+    q.speak("Ek.", { ...settings, voice: google, fallback: lekha });
+    releaseMic();
+    spoken[0].onerror!();
+    expect((spoken.at(-1)!.voice as SpeechSynthesisVoice).name).toBe("Lekha");
+  });
+
+  it("a remote voice that starts and ends normally is not retried", () => {
+    const { q, spoken, hooks, settings, releaseMic } = setup();
+    q.speak("Ek. Do.", { ...settings, voice: google, fallback: lekha });
+    releaseMic();
+    spoken[0].onstart!();
+    vi.advanceTimersByTime(chunkTimeoutMs("Ek.", 1) - 100); // started, still inside its safety timeout
+    spoken[0].onend!();
+    spoken[1].onstart!();
+    spoken[1].onend!();
+    expect(spoken.map((u) => (u.voice as SpeechSynthesisVoice).name)).toEqual(["Google हिन्दी", "Google हिन्दी"]);
+    expect(hooks.onTextOnly).not.toHaveBeenCalled();
+    expect(hooks.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("local voices keep the old behaviour: a missing onend just moves on", () => {
+    const { q, spoken, hooks, settings, releaseMic } = setup();
+    q.speak("Ek. Do.", { ...settings, voice: lekha, fallback: null });
+    releaseMic();
+    vi.advanceTimersByTime(chunkTimeoutMs("Ek.", 1));
+    expect(spoken.map((u) => u.text)).toEqual(["Ek.", "Do."]);
+    expect(hooks.onTextOnly).not.toHaveBeenCalled();
   });
 });

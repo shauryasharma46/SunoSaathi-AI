@@ -542,13 +542,13 @@ describe("talking back (text-to-speech)", () => {
   afterEach(removeSpeech);
 
   it("Hinglish: shows Roman text, speaks the Devanagari version with the best Hindi voice", () => {
-    const synth = installSynth();
+    const synth = installSynth([v("Rishi", "en-IN"), v("Lekha", "hi-IN"), { ...v("Google हिन्दी", "hi-IN"), localService: false }]);
     render(<App />);
     type("Abhi kitna time hua hai?");
     const u = spoken(synth).at(-1)!;
     expect(card()).toHaveTextContent(/^Abhi .* hain\.$/);
     expect(u.text).toMatch(/^अभी .* हैं।$/);
-    expect(u.voice?.name).toBe("Google हिन्दी");
+    expect(u.voice?.name).toBe("Lekha"); // local voice before the online "Google हिन्दी"
     expect(u.rate).toBeCloseTo(0.95);
     expect(u.pitch).toBeCloseTo(1.05);
   });
@@ -589,12 +589,12 @@ describe("talking back (text-to-speech)", () => {
     const panel = within(screen.getByTestId("voice-settings"));
     fireEvent.change(panel.getByLabelText("Awaaz"), { target: { value: "Lekha" } });
     fireEvent.change(panel.getByLabelText(/Raftaar/), { target: { value: "1.1" } });
-    fireEvent.click(panel.getByRole("button", { name: "Sunkar dekhiye" }));
+    fireEvent.click(panel.getByRole("button", { name: "Awaaz test karein" }));
     const u = spoken(synth).at(-1)!;
     expect(u.voice?.name).toBe("Lekha");
     expect(u.rate).toBeCloseTo(1.1);
     expect(spoken(synth).map((x) => x.text).join(" ")).toMatch(/नमस्ते/);
-    expect(JSON.parse(localStorage.getItem("sunosaathi:voiceURI")!)).toBe("Lekha");
+    expect(JSON.parse(localStorage.getItem("sunosaathi:voicePrefs")!)).toEqual({ hinglish: "Lekha" }); // per language
   });
 });
 

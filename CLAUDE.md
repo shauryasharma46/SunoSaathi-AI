@@ -55,7 +55,9 @@ any of them.
   "Did you mean …?". Emergency and other safety words are never fuzzy-matched.
 - Hinglish: recognition uses `hi-IN`. Replies are displayed in Roman but spoken from the Hindi
   (Devanagari) string table when a Hindi voice exists (`App.tsx` plans every reply twice via `dual`).
-  Voice order lives in `speech/capabilities.ts` (`rankVoices`).
+  Voice choice is one pure function, `speech/voices.ts` (`pickVoice`): user's per-language choice →
+  female local (name lists) → other local → remote → none. Never male if a female voice exists;
+  gender is inferred from names. Remote voices stall-retry once with a local voice, then text only.
 - Hands-free voice: `speech/voiceLoop.ts` (pure, fake-timer tested) handles wake word
   (`speech/wake.ts`), sessions, auto-restart with back-off, 20 s silence, and pausing during TTS.
   Never claim background or always-on listening: it works only while the tab is open in Chrome.

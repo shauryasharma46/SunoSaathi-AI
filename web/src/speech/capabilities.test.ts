@@ -21,13 +21,18 @@ const ALL = [
 const names = (vs: SpeechSynthesisVoice[]) => vs.map((v) => v.name);
 
 describe("voice picker order (Hindi / Hinglish)", () => {
-  it("Google हिन्दी > Lekha > hi-IN female > other Hindi > en-IN female > en-IN", () => {
-    expect(names(rankVoices(ALL, "hi"))).toEqual([
-      "Google हिन्दी",
+  it("Hindi: female local (Lekha > Kalpana) > female remote > male last; no English voices", () => {
+    expect(names(rankVoices(ALL, "hi"))).toEqual(["Lekha", "Microsoft Kalpana - Hindi (India)", "Google हिन्दी", "Microsoft Hemant - Hindi (India)"]);
+  });
+
+  it("Hinglish: female local Hindi, then female local English, then female remote, male last", () => {
+    expect(names(rankVoices(ALL, "hinglish"))).toEqual([
       "Lekha",
       "Microsoft Kalpana - Hindi (India)",
-      "Microsoft Hemant - Hindi (India)",
       "Microsoft Heera - English (India)",
+      "Samantha",
+      "Google हिन्दी",
+      "Microsoft Hemant - Hindi (India)",
       "Rishi",
     ]);
   });
@@ -58,7 +63,7 @@ describe("voice picker order (Hindi / Hinglish)", () => {
 
   it("a voice chosen in settings wins while it is installed", () => {
     expect(bestVoice(ALL, "hi", "Lekha")?.name).toBe("Lekha");
-    expect(bestVoice(ALL, "hi", "Gone voice")?.name).toBe("Google हिन्दी");
+    expect(bestVoice(ALL, "hi", "Gone voice")?.name).toBe("Lekha");
   });
 
   it("handles underscore locales (Android style)", () => {
@@ -82,6 +87,6 @@ describe("probeCapabilities", () => {
   it("is ready with recognition and a Hindi voice", () => {
     const caps = probeCapabilities("hinglish", ALL, fakeWindow({ recognition: true, synthesis: true }));
     expect(caps.limited).toBe(false);
-    expect(caps.voiceName).toBe("Google हिन्दी");
+    expect(caps.voiceName).toBe("Lekha");
   });
 });

@@ -197,8 +197,17 @@ supported or claimed.
 - **Understanding:** Devanagari is transliterated to Roman and reduced to a phonetic key, so
   "व्हाट्सऐप" = "WhatsApp" and "राहुल" = "Rahul" = "Rahool".
 - **Replies:** Hinglish replies are shown in Roman but spoken from the Hindi (Devanagari) text when a
-  Hindi voice exists, because Hindi voices read Roman badly. Voice order: "Google हिन्दी", then
-  "Lekha", then any hi-IN voice, then en-IN. A settings panel lets you pick a voice and speed.
+  Hindi voice exists, because Hindi voices read Roman badly.
+- **Which voice:** one pure function (`web/src/speech/voices.ts`, `pickVoice`) decides: your choice in
+  Settings for that language; else a female on-device voice (en-IN: Veena, Heera, Neerja, Kalpana;
+  hi-IN: Lekha, Kalpana, Swara); else any on-device voice; else an online "Google …" voice; else
+  text only. A male voice is used only when no female voice exists, and then a one-time hint says
+  so. Gender is guessed from voice names (browsers do not report it). Online voices can stall: they
+  get one sentence at a time, and a stall is retried once with the next on-device voice, then the
+  reply stays on screen only.
+- **Settings → Awaaz settings:** voice for the current language (on device / online), "Prefer local
+  voices" (on by default), speed, "Test voice", and Advanced → "Show available voices" (name,
+  language, on device) for troubleshooting.
 
 ## Limits
 

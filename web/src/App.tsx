@@ -5,6 +5,7 @@ import { loadContacts, makeContact, saveContacts, upsertContact } from "./state/
 import { addReminder, dueReminders, loadReminders, saveReminders, upcoming, type Reminder } from "./state/reminders";
 import { useVoices, useCapabilities } from "./speech/useCapabilities";
 import { bestVoice, speaksDevanagari } from "./speech/capabilities";
+import { fallbackVoice, isRemote, onlyMaleVoices } from "./speech/voices";
 import { useSpeaker } from "./speech/useSpeaker";
 import { EARPHONE_MIC_REOPEN_DELAY_MS, MIC_REOPEN_DELAY_MS } from "./speech/voiceLoop";
 import { useVoiceLoop } from "./speech/useVoiceLoop";
@@ -49,7 +50,9 @@ import { loadProfile, saveProfile, type Profile } from "./state/profile";
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 const isLevel = (v: unknown): v is number => typeof v === "number" && v >= 0.4 && v <= 1;
 const isRate = (v: unknown): v is number => typeof v === "number" && v >= 0.7 && v <= 1.3;
-const isUri = (v: unknown): v is string | null => v === null || typeof v === "string";
+type VoicePrefs = Partial<Record<Lang, string>>;
+const isVoicePrefs = (v: unknown): v is VoicePrefs =>
+  !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every((x) => typeof x === "string");
 const REMINDER_CHECK_MS = 5000;
 
 /** The words to speak for a plan (may come from a different string table than the display). */
@@ -76,11 +79,31 @@ function finishesTask(p: Plan): boolean {
 export default function App() {
   const [lang, setLangState] = useState<Lang>(() => readJSON<Lang>("lang", "hinglish", isLang));
   const t = STRINGS[lang];
-  const voices = useVoices();
-  const [voiceURI, setVoiceURI] = useState<string | null>(() => readJSON("voiceURI", null, isUri));
+  const { voices, ready: voicesReady } = useVoices();
+  // The chosen voice is remembered per language ("auto" = no entry).
+  const [voicePrefs, setVoicePrefs] = useState<VoicePrefs>(() => readJSON<VoicePrefs>("voicePrefs", {}, isVoicePrefs));
+  const voiceURI = voicePrefs[lang] ?? null;
+  const setVoiceURI = useCallback(
+    (uri: string | null) =>
+      setVoicePrefs((prev) => {
+        const next = { ...prev };
+        if (uri) next[lang] = uri;
+        else delete next[lang];
+        writeJSON("voicePrefs", next);
+        return next;
+      }),
+    [lang],
+  );
+  const [preferLocal, setPreferLocal] = useState<boolean>(() => readJSON("preferLocal", true, isBool));
   const [rate, setRate] = useState<number>(() => readJSON("voiceRate", 0.95, isRate));
-  const caps = useCapabilities(lang, voices, voiceURI);
-  const voice = useMemo(() => bestVoice(voices, lang, voiceURI), [voices, lang, voiceURI]);
+  const rawCaps = useCapabilities(lang, voices, voiceURI, preferLocal);
+  // Until Chrome has loaded its voices, do not report "no voice" (it may just be loading).
+  const caps = voicesReady ? rawCaps : { ...rawCaps, voiceForLang: true, limited: !rawCaps.recognition };
+  // Re-picked whenever the voice list changes; never a voice picked before voices loaded.
+  const voice = useMemo(() => (voicesReady ? bestVoice(voices, lang, voiceURI, preferLocal) : null), [voicesReady, voices, lang, voiceURI, preferLocal]);
+  const retryVoice = useMemo(() => (voice && isRemote(voice) ? fallbackVoice(voices, lang, voice) : null), [voice, voices, lang]);
+  const [maleHintSeen, setMaleHintSeen] = useState<boolean>(() => readJSON("maleHintSeen", false, isBool));
+  const [voiceNotice, setVoiceNotice] = useState("");
   // Hindi and Hinglish replies are spoken in Devanagari by a Hindi voice; the Roman text stays on screen.
   const st: Strings = STRINGS[lang === "hinglish" && speaksDevanagari(voice) ? "hi" : lang];
 
@@ -143,6 +166,9 @@ export default function App() {
     // Speak only once recognition has really stopped; the mic reopens after a quiet gap.
     onPause: (done) => loop.pauseForSpeech(done),
     onResume: () => loop.resumeAfterSpeech(),
+    // A stalled online voice is retried once with the next best local voice, then text only.
+    fallback: retryVoice,
+    onTextOnly: () => setVoiceNotice(STRINGS[lang].voice.stalled),
   });
   useEffect(() => loop.setReopenDelay(profile.earphone ? EARPHONE_MIC_REOPEN_DELAY_MS : MIC_REOPEN_DELAY_MS), [loop, profile.earphone]);
 
@@ -159,7 +185,7 @@ export default function App() {
     root.classList.toggle("mode-screenreader", profile.screenReader);
     root.classList.toggle("mode-captions", profile.captions);
   }, [profile]);
-  useEffect(() => void writeJSON("voiceURI", voiceURI), [voiceURI]);
+  useEffect(() => void writeJSON("preferLocal", preferLocal), [preferLocal]);
   useEffect(() => void writeJSON("voiceRate", rate), [rate]);
   useEffect(() => {
     writeJSON("brightness", brightness);
@@ -619,6 +645,26 @@ export default function App() {
           </header>
 
           <main id="main" tabIndex={-1} className="flex flex-col gap-4 outline-none">
+            {voicesReady && !maleHintSeen && onlyMaleVoices(voices, lang) && (
+              <section role="region" aria-label={t.voice.settings} data-testid="male-voice-hint" className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-4 text-lg ring-2 ring-warn">
+                <p className="min-w-0 flex-[1_1_16rem]">{t.voice.onlyMale}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMaleHintSeen(true);
+                    writeJSON("maleHintSeen", true);
+                  }}
+                  className="min-h-[3.5rem] grow rounded-2xl bg-brand px-4 font-bold text-brand-ink"
+                >
+                  {t.voice.ok}
+                </button>
+              </section>
+            )}
+            {voiceNotice && (
+              <p role="status" data-testid="voice-notice" className="rounded-2xl bg-surface p-4 text-lg ring-1 ring-line">
+                {voiceNotice}
+              </p>
+            )}
             {btDevice && !btTipSeen && (
               <EarphoneBanner
                 device={btDevice}
@@ -723,9 +769,14 @@ export default function App() {
             voices={voices}
             current={voice}
             preferredURI={voiceURI}
+            preferLocal={preferLocal}
+            onPreferLocal={setPreferLocal}
             rate={rate}
             hindiVoice={caps.hindiVoice}
-            onVoice={setVoiceURI}
+            onVoice={(uri) => {
+              setVoiceURI(uri);
+              setVoiceNotice("");
+            }}
             onRate={setRate}
             onPreview={() => speaker.speak(st.voice.sample, { force: true })}
           />
