@@ -1,0 +1,27 @@
+# Alternative static host. Same build and headers as vercel.json.
+# The Docker image (Express on :3000) remains the official way to run SunoSaathi.
+[build]
+  command = "npm run build --workspace web"
+  publish = "web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Any unknown path shows the app (same as the Express fallback). Real files win.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "microphone=(self), camera=(), geolocation=()"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

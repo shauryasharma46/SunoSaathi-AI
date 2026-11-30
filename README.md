@@ -13,6 +13,20 @@ Other docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [ROADMAP.md](ROADMAP.md) ·
 [DEMO_SCRIPT.md](DEMO_SCRIPT.md) · [PITCH_DECK.md](PITCH_DECK.md) ·
 [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md)
 
+## Live demo
+
+**LIVE_URL** (not deployed yet)
+
+- **Voice needs Chrome and HTTPS.** Speech recognition works in Chrome (desktop or Android) on a
+  secure page. In other browsers the app shows "Limited" and you can still type commands and tap
+  buttons.
+- **The live link is a static copy** of the same frontend, built with `npm run build --workspace web`
+  and served from `web/dist` (config: [vercel.json](vercel.json), with [netlify.toml](netlify.toml)
+  as an alternative). The app runs entirely in your browser, needs no environment variables, and
+  sends the same security headers as the Docker server. The static copy has no `/healthz` or `/api`
+  routes. The client doesn't call them.
+- **`docker compose up --build` (below) is still the official way to run SunoSaathi.**
+
 ## Run from a clean clone (no `.env`, no API keys)
 
 You need Git and Docker (Docker Desktop on Mac/Windows). Nothing else.
