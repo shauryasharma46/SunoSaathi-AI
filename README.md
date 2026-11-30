@@ -15,7 +15,7 @@ Other docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [ROADMAP.md](ROADMAP.md) ·
 
 ## Live demo
 
-**LIVE_URL** (not deployed yet)
+**https://suno-saathi-ai.vercel.app/**
 
 - **Voice needs Chrome and HTTPS.** Speech recognition works in Chrome (desktop or Android) on a
   secure page. In other browsers the app shows "Limited" and you can still type commands and tap
